@@ -1,19 +1,22 @@
+#!/bin/sh
 echo "Running unit tests:"
+: > tests/tests.log
 
-for i in bin/tests/**/*Test
+failed=0
+for i in "$@"
 do
-    if test -f $i
+    if [ -x "$i" ]
     then
-        if $VALGRIND ./$i 2>> tests/tests.log
+        echo "--- Running $i ---"
+        if $VALGRIND "./$i" 2>> tests/tests.log
         then
-            echo $i PASS
+            echo "$i PASS"
         else
-            echo "ERROR in test $i [$i.c]: here's tests/tests.log"
-            echo "------"
-            tail tests/tests.log
-            exit 1
+            echo "$i FAIL (see tests/tests.log for stderr/valgrind details)"
+            failed=1
         fi
     fi
 done
 
 echo ""
+exit $failed
