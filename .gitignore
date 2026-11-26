@@ -1,0 +1,14 @@
+# Build artifacts
+build/
+*.o
+*.d
+*.a
+*.out
+
+# Test logs
+tests/tests.log
+vgcore.*
+
+# IDE local state
+.idea/workspace.xml
+.idea/shelf/
