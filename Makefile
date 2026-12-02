@@ -1,5 +1,5 @@
 # Change this value when reusing this Makefile for another project.
-PROJECT_NAME := __starter
+PROJECT_NAME := string_lib
 
 # Toolchain settings. Override them on the command line if needed, for example:
 # make CXX=clang++ build
