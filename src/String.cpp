@@ -3,14 +3,12 @@
 #include <format>
 #include <utility>
 
-#include <print> // remove later
 
 #include "String.cppm"
 
 
 String::String()
 {
-    resize(0);
 }
 
 /**
@@ -154,7 +152,10 @@ String& String::append(const char c)
 
 String String::concat(const String& a, const String& b)
 {
-    return (String { }).append(a).append(b);
+    String result { };
+    result.resize(a.length() + b.length());
+
+    return result.append(a).append(b);
 }
 
 String& String::operator+=(const String& str)
