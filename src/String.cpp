@@ -305,15 +305,20 @@ String String::subString(size_t start, size_t length) const
     return subString(getRangeFromStartAndLength(start, length));
 }
 
-char& String::operator[](size_t index) const
+const char& String::operator[](size_t index) const
 {
     checkIndex(index);
     return data_[index];
 }
 
+char& String::operator[](size_t index)
+{
+    return const_cast<char&>(std::as_const(*this)[index]);
+}
+
 bool String::operator!() const
 {
-    return ! length_;
+    return isEmpty();
 }
 
 constexpr size_t String::findNextCapacity(size_t length)
@@ -390,7 +395,7 @@ bool operator==(const String& lhs, const String& rhs)
     return std::strcmp(lhs.cStr(), rhs.cStr()) == 0;
 }
 
-auto operator<=>(const String& lhs, const String& rhs)
+std::strong_ordering operator<=>(const String& lhs, const String& rhs)
 {
     auto cmp { std::strcmp(lhs.cStr(), rhs.cStr()) };
 

@@ -1,5 +1,10 @@
+#include <compare>
+#include <cstddef>
 #include <memory>
 #include <optional>
+#include <stdexcept>
+
+#pragma once
 
 class String
 {
@@ -73,7 +78,8 @@ class String
 
         // Comparison and Operators
 
-        char& operator[](size_t index) const; 
+        const char& operator[](size_t index) const;
+        char& operator[](size_t index);
         bool operator!() const;
 
     private:
@@ -94,5 +100,5 @@ class String
 void swap(String& first, String& second) noexcept;
 
 bool operator==(const String& lhs, const String &rhs);
-auto operator<=>(const String& lhs, const String &rhs);
+std::strong_ordering operator<=>(const String& lhs, const String &rhs);
 String operator+(const String& lhs, const String &rhs);
