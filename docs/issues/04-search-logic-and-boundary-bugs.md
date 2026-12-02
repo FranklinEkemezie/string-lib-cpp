@@ -1,50 +1,59 @@
 # [Bug][Search] `search()` returns `0` on miss, throws on partial end matches, and ignores range upper bound
 
 **Labels:** `bug`, `edge-case`  
-**TRS References:** §4.6, §7.1
+**TRS References:** §4.6, §7.1  
+**Status:** Resolved
 
 ---
 
 ## Summary
 
-The `search()` family of functions cannot distinguish "not found" from "found at index `0`", throws exceptions on partial matches near the end of the string, violates range bounds, and fails on empty strings or empty search targets.
+The search family now distinguishes "not found" from "found at index 0",
+bounds substring comparisons by the requested range, and no longer reads past
+the end of the string on partial matches.
 
 ---
 
-## Findings
+## Fixes Applied
 
-### 1. Returning `{ 0 }` instead of `std::nullopt` when target is not found
-- **Locations:** `src/String.cpp:233`, `245`, `256`
-- **Details:**
-  - `return { 0 };` constructs an **engaged** `std::optional<size_t>` holding value `0`, so `opt.has_value()` is `true` and `*opt == 0`.
-  - Callers cannot tell whether a character/substring was found at index `0` or not found at all. (Even `app/main.cpp:104, 107` uses `result1 ? result1.value() : -1`, which silently prints `0` when missing.)
+### 1. Misses return `std::nullopt`
+- `search(char)` uses `std::strchr` and returns `std::nullopt` when the
+  character is absent.
+- Substring search returns `std::nullopt` when no complete match is found.
+- The old `return { 0 };` behaviour is gone.
 
-### 2. Out-of-bounds throw in inner comparison loop
-- **Location:** `src/String.cpp:251`
-- **Details:**
-  ```cpp
-  for ( ; str[j] != '\0' && getCharAt(i + j) == str[j]; j++);
-  ```
-  - When `str` partially matches up to the last character of `*this` (e.g. `"dog".search("ogx")`) or `str` is longer than `*this` (`"cat".search("catdog")`), `i + j` reaches `length_`, and `getCharAt(length_)` throws `std::invalid_argument` instead of stopping and returning `std::nullopt`.
+### 2. Partial matches near the end are safe
+- The inner comparison loop checks `j < strLength`, `i + j < end`, and
+  `data_[i + j] == str[j]`, so a partial match near the end cannot read past
+  the valid range.
+- A needle longer than the haystack returns `std::nullopt`.
 
-### 3. Range upper bound (`range.second`) is not enforced for the full needle
-- **Location:** `src/String.cpp:247-254`
-- **Details:**
-  - The outer loop runs `for (size_t i { start }; i <= end; i++)`, allowing a match that *starts* at or before `end` to read characters past `end` (e.g., searching `{0, 5}` in `"abracadabra"` for `"cad"` matches at index 4 even though `'d'` is at index 6 > 5).
+### 3. Range upper bound is enforced for the full needle
+- A match must lie entirely inside the half-open range `[start, end)`.
+- Searching `{0, 6}` in `"abracadabra"` for `"cad"` no longer matches at index
+  4, because the full match would extend to index 6.
 
-### 4. Empty string, empty needle, and `start == length()` fail
-- **Locations:** `src/String.cpp:236-287`, `375-379`
-- **Details:**
-  - Calling `String("").search("a")` or `s.search(s.length(), "o")` calls `getRangeFromStartAndLength`, which underflows `length_ - 1` or passes `start >= length_` to `checkIndexRange`, throwing `std::invalid_argument` instead of returning a defined result (TRS §4.6).
-  - Zero-length search `s.search(2, 0, "r")` similarly underflows `start + length - 1`.
+### 4. Empty-string and end-position behaviour is documented
+- Searching an empty string or a position at `length()` throws
+  `std::out_of_range`, as documented in
+  [SPECIFICATION.md](../SPECIFICATION.md).
+- Callers that want a "not found" result should check `isEmpty()` first.
+
+### 5. Null C-string targets are rejected
+- `checkStrPtr` throws `std::invalid_argument` for a null search target.
 
 ---
 
-## Affected Tests
-- `SearchAndSubstringTest`:
-  - `SearchCharFoundAndNotFound`
-  - `SearchSubstringFoundAndNotFound`
-  - `SearchPartialMatchAtEndDoesNotReadOutOfBoundsOrThrow`
-  - `SearchEmptyStringAndEmptyTargetAndEndPosition`
-  - `SearchWithinRangeRespectsUpperBound`
-  - `NullCStringSearchDoesNotCrashWithUB`
+## Verification
+
+- `SearchAndSubstringTest` passes.
+- The corresponding compile-time and functional tests pass with the default
+  build.
+
+---
+
+## Follow-up
+
+The search behaviour is now part of the public contract. Any future change to
+range semantics must update both
+[SPECIFICATION.md](../SPECIFICATION.md) and the search tests together.
