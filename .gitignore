@@ -12,3 +12,4 @@ vgcore.*
 # IDE local state
 .idea/workspace.xml
 .idea/shelf/
+.vscode/
