@@ -1,3 +1,13 @@
+/**
+ * @file String.cpp
+ * @brief Implementation of the custom dynamically allocated String type.
+ *
+ * The implementation owns a single @c char array through a
+ * @c std::unique_ptr<char[]> and performs all storage growth through the
+ * private @ref String::reallocate helper family. See @c docs/DESIGN.md for the
+ * ownership model, invariants, and exception-safety guarantees.
+ */
+
 #include <compare>
 #include <cstring>
 #include <format>
@@ -7,12 +17,22 @@
 #include "String.cppm"
 
 
+/**
+ * @brief Constructs an empty string without allocating a heap buffer.
+ */
 String::String()
 {
 }
 
 /**
- * The newly created `String` takes ownership of the `str` pointer
+ * @brief Constructs a string by taking ownership of @p str.
+ *
+ * @param str Null-terminated buffer allocated with @c new[]; ownership is
+ * transferred to the new string.
+ *
+ * @throws std::invalid_argument If @p str is null.
+ *
+ * @warning The caller must not free or reuse @p str after this call.
  */
 String::String(char *str)
 {
@@ -26,6 +46,14 @@ String::String(char *str)
     data_.reset(str);
 }
 
+/**
+ * @brief Constructs a string by copying a null-terminated C string.
+ *
+ * @param str Null-terminated character sequence to copy.
+ *
+ * @throws std::invalid_argument If @p str is null.
+ * @throws std::bad_alloc If storage allocation fails.
+ */
 String::String(const char *str)
 {
     checkStrPtr(str);
@@ -34,12 +62,28 @@ String::String(const char *str)
     std::strcpy(data_.get(), str);
 }
 
+/**
+ * @brief Constructs an independent deep copy of @p src.
+ *
+ * @param src String to copy.
+ *
+ * @throws std::bad_alloc If storage allocation fails.
+ */
 String::String(const String& src)
 {
     reallocateAndUpdateLength(src.length_);
     std::strcpy(data_.get(), src.cStr());
 }
 
+/**
+ * @brief Copy-assigns @p src using the copy-and-swap idiom.
+ *
+ * @param src String to copy.
+ * @return A reference to @c *this.
+ *
+ * @throws std::bad_alloc If storage allocation fails. In that case @c *this is
+ * unchanged (strong guarantee).
+ */
 String& String::operator=(const String& src)
 {
     auto temp { src };
@@ -48,6 +92,15 @@ String& String::operator=(const String& src)
     return *this;
 }
 
+/**
+ * @brief Replaces the contents with a copy of a C string.
+ *
+ * @param src Null-terminated character sequence to copy.
+ * @return A reference to @c *this.
+ *
+ * @throws std::invalid_argument If @p src is null.
+ * @throws std::bad_alloc If storage allocation fails.
+ */
 String& String::operator=(const char *src)
 {
     String temp { src };
@@ -56,11 +109,22 @@ String& String::operator=(const char *src)
     return *this;
 }
 
+/**
+ * @brief Move-constructs a string, transferring ownership from @p src.
+ *
+ * @param src String to move from. It is left valid and empty.
+ */
 String::String(String&& src) noexcept
 {
     swap(src);
 }
 
+/**
+ * @brief Move-assigns a string, transferring ownership from @p src.
+ *
+ * @param src String to move from. It is left valid and empty.
+ * @return A reference to @c *this.
+ */
 String& String::operator=(String&& src) noexcept
 {
     auto temp { std::move(src) };
@@ -69,6 +133,11 @@ String& String::operator=(String&& src) noexcept
     return *this;
 }
 
+/**
+ * @brief Exchanges the contents of this string and @p other.
+ *
+ * @param other String to exchange with.
+ */
 void String::swap(String& other) noexcept
 {
     other.length_   = std::exchange(this->length_, other.length_);
@@ -77,21 +146,48 @@ void String::swap(String& other) noexcept
     this->data_.swap(other.data_);
 }
 
+/**
+ * @brief Returns the number of meaningful characters.
+ *
+ * @return Current string length, excluding the null terminator.
+ */
 size_t String::length() const
 {
     return length_;
 }
 
+/**
+ * @brief Reports whether the string is empty.
+ *
+ * @return @c true when @ref length() is zero.
+ */
 bool String::isEmpty() const
 {
     return length_ == 0;
 }
 
+/**
+ * @brief Returns a null-terminated pointer to the owned buffer.
+ *
+ * @return Pointer to the character data, or a pointer to a static empty string
+ * when no buffer is owned.
+ *
+ * @warning The pointer may be invalidated by any modifying or reallocating
+ * operation.
+ */
 const char *String::cStr() const
 {
     return data_ ? data_.get() : "";
 }
 
+/**
+ * @brief Returns the character at @p index with bounds checking.
+ *
+ * @param index Zero-based character index.
+ * @return Character at @p index.
+ *
+ * @throws std::out_of_range If @p index is not less than @ref length().
+ */
 char String::getCharAt(size_t index) const
 {
     checkIndex(index);
@@ -99,6 +195,14 @@ char String::getCharAt(size_t index) const
     return data_[index];
 }
 
+/**
+ * @brief Replaces the character at @p index with @p c.
+ *
+ * @param index Zero-based character index.
+ * @param c Replacement character.
+ *
+ * @throws std::out_of_range If @p index is not less than @ref length().
+ */
 void String::setCharAt(size_t index, char c)
 {
     checkIndex(index);
@@ -106,6 +210,13 @@ void String::setCharAt(size_t index, char c)
     data_[index] = c;
 }
 
+/**
+ * @brief Returns the first character.
+ *
+ * @return Character at index zero.
+ *
+ * @throws std::logic_error If the string is empty.
+ */
 char String::first() const
 {
     if (isEmpty()) throw std::logic_error { "String is empty" };
@@ -113,21 +224,51 @@ char String::first() const
     return getCharAt(0);
 }
 
+/**
+ * @brief Returns the last character.
+ *
+ * @return Character at index <tt>length() - 1</tt>.
+ *
+ * @throws std::logic_error If the string is empty. The current implementation
+ * reports this through @c std::out_of_range, which derives from
+ * @c std::logic_error.
+ */
 char String::last() const
 {
     return getCharAt(length_ - 1);
 }
 
+/**
+ * @brief Removes all characters while retaining the current storage.
+ *
+ * @post @ref length() is zero and @ref cStr() points to an empty string.
+ */
 void String::clear()
 {
     resizeAndUpdateLength(0);
 }
 
+/**
+ * @brief Replaces the entire contents with @p str.
+ *
+ * @param str Replacement string.
+ */
 void String::replace(const String& str)
 {
     operator=(str);
 }
 
+/**
+ * @brief Appends another string.
+ *
+ * @param str String to append.
+ * @return A reference to @c *this.
+ *
+ * @throws std::bad_alloc If storage allocation fails.
+ *
+ * @warning Self-append is not supported by the current implementation because
+ * reallocation may invalidate @p str's buffer.
+ */
 String& String::append(const String& str)
 {
     if (!! str)
@@ -139,17 +280,45 @@ String& String::append(const String& str)
     return *this;
 }
 
+/**
+ * @brief Appends a null-terminated C string.
+ *
+ * @param str String to append.
+ * @return A reference to @c *this.
+ *
+ * @throws std::invalid_argument If @p str is null.
+ * @throws std::bad_alloc If storage allocation fails.
+ */
 String& String::append(const char *str)
 {
     return append(String { str });
 }
 
+/**
+ * @brief Appends a single character.
+ *
+ * @param c Character to append.
+ * @return A reference to @c *this.
+ *
+ * @throws std::bad_alloc If storage allocation fails.
+ */
 String& String::append(const char c)
 {
     char str[] { c, '\0' };
     return append(str);
 }
 
+/**
+ * @brief Concatenates two strings into a new string.
+ *
+ * The result reserves the combined length once before appending both inputs.
+ *
+ * @param a Left-hand string.
+ * @param b Right-hand string.
+ * @return A new string containing @p a followed by @p b.
+ *
+ * @throws std::bad_alloc If storage allocation fails.
+ */
 String String::concat(const String& a, const String& b)
 {
     String result { };
@@ -158,11 +327,31 @@ String String::concat(const String& a, const String& b)
     return result.append(a).append(b);
 }
 
+/**
+ * @brief Appends @p str to this string.
+ *
+ * @param str String to append.
+ * @return A reference to @c *this.
+ */
 String& String::operator+=(const String& str)
 {
     return append(str);
 }
 
+/**
+ * @brief Inserts @p str before the character at @p index.
+ *
+ * Insertion at @ref length() is rejected; use @ref append() or
+ * @ref insertOrAppend() for end insertion. Self-insertion is handled by
+ * copying the source before reallocation.
+ *
+ * @param index Position at which to insert; must be less than @ref length().
+ * @param str String to insert.
+ * @return A reference to @c *this.
+ *
+ * @throws std::out_of_range If @p index is not less than @ref length().
+ * @throws std::bad_alloc If storage allocation fails.
+ */
 String& String::insert(size_t index, const String& str)
 {
     checkIndex(index);
@@ -183,7 +372,7 @@ String& String::insert(size_t index, const String& str)
         auto oldData { reallocateAndUpdateLength(newLength) };
 
         if (oldData)
-        {            
+        {
 
             // copy first section
             std::strncpy(data_.get(), oldData, index);
@@ -214,11 +403,30 @@ String& String::insert(size_t index, const String& str)
     return *this;
 }
 
+/**
+ * @brief Inserts @p str at @p pos, or appends it when @p pos is at or beyond
+ * the end of the string.
+ *
+ * @param pos Requested insertion position.
+ * @param str String to insert or append.
+ * @return A reference to @c *this.
+ *
+ * @throws std::bad_alloc If storage allocation fails.
+ */
 String& String::insertOrAppend(size_t pos, const String& str)
 {
     return pos >= length() ? append(str) : insert(pos, str);
 }
 
+/**
+ * @brief Removes the half-open range <tt>[range.first, range.second)</tt>.
+ *
+ * @param range Range to remove.
+ * @return A reference to @c *this.
+ *
+ * @throws std::out_of_range If the range is inverted, if the start is not less
+ * than @ref length(), or if the end exceeds @ref length().
+ */
 String& String::remove(std::pair<size_t, size_t> range)
 {
     checkIndexRange(range);
@@ -234,38 +442,92 @@ String& String::remove(std::pair<size_t, size_t> range)
     auto shiftLength { length() - end };
     std::memmove(data_.get() + start, data_.get() + end, shiftLength);
 
-    // Resize to length of first and last section, 
+    // Resize to length of first and last section,
     // with the middle section omitted and overwritten
     resizeAndUpdateLength(start + shiftLength);
 
     return *this;
 }
 
+/**
+ * @brief Removes up to @p length characters starting at @p start.
+ *
+ * @param start First character to remove.
+ * @param length Maximum number of characters to remove.
+ * @return A reference to @c *this.
+ *
+ * @throws std::out_of_range If @p start is not less than @ref length().
+ */
 String& String::remove(size_t start, size_t length)
 {
     return remove(getRangeFromStartAndLength(start, length));
 }
 
+/**
+ * @brief Removes every character from @p start to the end.
+ *
+ * @param start First character to remove.
+ * @return A reference to @c *this.
+ *
+ * @throws std::out_of_range If @p start is not less than @ref length().
+ */
 String& String::remove(size_t start)
 {
     return remove(start, length());
 }
 
+/**
+ * @brief Replaces a half-open range with @p str.
+ *
+ * @param range Range to replace.
+ * @param str Replacement string.
+ * @return A reference to @c *this.
+ *
+ * @throws std::out_of_range If the range is invalid.
+ * @throws std::bad_alloc If storage allocation fails.
+ */
 String& String::replace(std::pair<size_t, size_t> range, const String& str)
 {
     return remove(range).insertOrAppend(range.first, str);
 }
 
+/**
+ * @brief Replaces up to @p length characters starting at @p start.
+ *
+ * @param start First character to replace.
+ * @param length Maximum number of characters to replace.
+ * @param str Replacement string.
+ * @return A reference to @c *this.
+ *
+ * @throws std::out_of_range If @p start is not less than @ref length().
+ * @throws std::bad_alloc If storage allocation fails.
+ */
 String& String::replace(size_t start, size_t length, const String& str)
 {
     return replace(getRangeFromStartAndLength(start, length), str);
 }
 
+/**
+ * @brief Replaces <tt>str.length()</tt> characters starting at @p start.
+ *
+ * @param start First character to replace.
+ * @param str Replacement string; its length determines the removed range.
+ * @return A reference to @c *this.
+ *
+ * @throws std::out_of_range If @p start is not less than @ref length().
+ * @throws std::bad_alloc If storage allocation fails.
+ */
 String& String::replace(size_t start, const String& str)
 {
     return replace(start, str.length(), str);
 }
 
+/**
+ * @brief Searches for the first occurrence of @p c.
+ *
+ * @param c Character to find.
+ * @return Index of the first occurrence, or @c std::nullopt if absent.
+ */
 std::optional<size_t> String::search(char c) const
 {
     const auto str { cStr() };
@@ -276,11 +538,30 @@ std::optional<size_t> String::search(char c) const
     return static_cast<size_t>(result - str);
 }
 
+/**
+ * @brief Searches the whole string for @p str.
+ *
+ * @param str Null-terminated target sequence.
+ * @return Index of the first occurrence, or @c std::nullopt if absent.
+ *
+ * @throws std::invalid_argument If @p str is null.
+ * @throws std::out_of_range If the string is empty.
+ */
 std::optional<size_t> String::search(const char *str) const
 {
     return search(0, str);
 }
 
+/**
+ * @brief Searches a half-open range for @p str.
+ *
+ * @param range Range to search.
+ * @param str Null-terminated target sequence.
+ * @return Index of the first occurrence, or @c std::nullopt if absent.
+ *
+ * @throws std::invalid_argument If @p str is null.
+ * @throws std::out_of_range If the range is invalid.
+ */
 std::optional<size_t> String::search(std::pair<size_t, size_t> range, const char *str) const
 {
     checkIndexRange(range);
@@ -290,13 +571,13 @@ std::optional<size_t> String::search(std::pair<size_t, size_t> range, const char
     const auto strLength { std::strlen(str) };
 
     if (! isEmpty() && strLength <= length())
-    { 
+    {
         for (size_t i { start }; i < end; i++)
         {
             size_t j { 0 };
 
             while (
-                j < strLength && 
+                j < strLength &&
                 i + j < end &&
                 data_[i + j] == str[j]
             ) j++;
@@ -308,36 +589,104 @@ std::optional<size_t> String::search(std::pair<size_t, size_t> range, const char
     return std::nullopt;
 }
 
+/**
+ * @brief Searches up to @p length characters starting at @p start.
+ *
+ * @param start First index to search.
+ * @param length Maximum number of characters to search.
+ * @param str Null-terminated target sequence.
+ * @return Index of the first occurrence, or @c std::nullopt if absent.
+ *
+ * @throws std::invalid_argument If @p str is null.
+ * @throws std::out_of_range If @p start is not less than @ref length().
+ */
 std::optional<size_t> String::search(size_t start, size_t length, const char *str) const
 {
     return search(getRangeFromStartAndLength(start, length), str);
 }
 
+/**
+ * @brief Searches from @p start to the end of the string.
+ *
+ * @param start First index to search.
+ * @param str Null-terminated target sequence.
+ * @return Index of the first occurrence, or @c std::nullopt if absent.
+ *
+ * @throws std::invalid_argument If @p str is null.
+ * @throws std::out_of_range If @p start is not less than @ref length().
+ */
 std::optional<size_t> String::search(size_t start, const char *str) const
 {
     return search(getRangeFromStartAndLength(start, length()), str);
 }
 
+/**
+ * @brief Searches the whole string for another @c String.
+ *
+ * @param str Target string.
+ * @return Index of the first occurrence, or @c std::nullopt if absent.
+ *
+ * @throws std::out_of_range If the string is empty.
+ */
 std::optional<size_t> String::search(const String& str) const
 {
     return search(str.cStr());
 }
 
+/**
+ * @brief Searches a half-open range for another @c String.
+ *
+ * @param range Range to search.
+ * @param str Target string.
+ * @return Index of the first occurrence, or @c std::nullopt if absent.
+ *
+ * @throws std::out_of_range If the range is invalid.
+ */
 std::optional<size_t> String::search(std::pair<size_t, size_t> range, const String& str) const
 {
     return search(range, str.cStr());
 }
 
+/**
+ * @brief Searches up to @p length characters for another @c String.
+ *
+ * @param start First index to search.
+ * @param length Maximum number of characters to search.
+ * @param str Target string.
+ * @return Index of the first occurrence, or @c std::nullopt if absent.
+ *
+ * @throws std::out_of_range If @p start is not less than @ref length().
+ */
 std::optional<size_t> String::search(size_t start, size_t length, const String& str) const
 {
     return search(getRangeFromStartAndLength(start, length), str);
 }
 
+/**
+ * @brief Searches from @p start to the end for another @c String.
+ *
+ * @param start First index to search.
+ * @param str Target string.
+ * @return Index of the first occurrence, or @c std::nullopt if absent.
+ *
+ * @throws std::out_of_range If @p start is not less than @ref length().
+ */
 std::optional<size_t> String::search(size_t start, const String& str) const
 {
     return search(getRangeFromStartAndLength(start, length()), str);
 }
 
+/**
+ * @brief Extracts the half-open range <tt>[range.first, range.second)</tt>.
+ *
+ * The returned string takes ownership of a freshly allocated buffer.
+ *
+ * @param range Range to extract.
+ * @return A new string containing the selected characters.
+ *
+ * @throws std::out_of_range If the range is invalid.
+ * @throws std::bad_alloc If storage allocation fails.
+ */
 String String::subString(std::pair<size_t, size_t> range) const
 {
     checkIndexRange(range);
@@ -354,27 +703,68 @@ String String::subString(std::pair<size_t, size_t> range) const
     return String { subStr };
 }
 
+/**
+ * @brief Extracts up to @p length characters starting at @p start.
+ *
+ * @param start First character to extract.
+ * @param length Maximum number of characters to extract.
+ * @return A new string containing the selected characters.
+ *
+ * @throws std::out_of_range If @p start is not less than @ref length().
+ * @throws std::bad_alloc If storage allocation fails.
+ */
 String String::subString(size_t start, size_t length) const
 {
     return subString(getRangeFromStartAndLength(start, length));
 }
 
+/**
+ * @brief Read-only checked character access.
+ *
+ * @param index Zero-based character index.
+ * @return Const reference to the character at @p index.
+ *
+ * @throws std::out_of_range If @p index is not less than @ref length().
+ */
 const char& String::operator[](size_t index) const
 {
     checkIndex(index);
     return data_[index];
 }
 
+/**
+ * @brief Mutable checked character access.
+ *
+ * @param index Zero-based character index.
+ * @return Mutable reference to the character at @p index.
+ *
+ * @throws std::out_of_range If @p index is not less than @ref length().
+ */
 char& String::operator[](size_t index)
 {
     return const_cast<char&>(std::as_const(*this)[index]);
 }
 
+/**
+ * @brief Reports whether the string is empty.
+ *
+ * @return @c true when the string is empty.
+ */
 bool String::operator!() const
 {
     return isEmpty();
 }
 
+/**
+ * @brief Computes the next power-of-two capacity for a requested length.
+ *
+ * @param length Requested character length.
+ * @return Capacity value used by the allocation helpers.
+ *
+ * @note The current implementation returns @p length itself for powers of two,
+ * which does not reserve the extra byte for the null terminator. This is tracked
+ * in @c docs/issues/01-memory-safety-and-capacity-management.md.
+ */
 constexpr size_t String::findNextCapacity(size_t length)
 {
     if (length <= 1) return 1;
@@ -382,14 +772,21 @@ constexpr size_t String::findNextCapacity(size_t length)
     length--;
 
     for (
-        size_t shift { 1 }; 
-        shift < sizeof(size_t) * 8; 
+        size_t shift { 1 };
+        shift < sizeof(size_t) * 8;
         length |= length >> shift, shift <<= 1
     );
 
     return length + 1;
 }
 
+/**
+ * @brief Validates a C-string pointer.
+ *
+ * @param str Pointer to validate.
+ *
+ * @throws std::invalid_argument If @p str is null.
+ */
 void String::checkStrPtr(const char* str) const
 {
     if (str) return;
@@ -397,6 +794,13 @@ void String::checkStrPtr(const char* str) const
     throw std::invalid_argument { "Invalid pointer: string pointer cannot be null" };
 }
 
+/**
+ * @brief Validates a character index.
+ *
+ * @param index Index to validate.
+ *
+ * @throws std::out_of_range If @p index is not less than @ref length().
+ */
 void String::checkIndex(size_t index) const
 {
     if (index >= length())
@@ -405,6 +809,14 @@ void String::checkIndex(size_t index) const
     }
 }
 
+/**
+ * @brief Validates a half-open range.
+ *
+ * @param range Range to validate.
+ *
+ * @throws std::out_of_range If the range is inverted, if the start is not less
+ * than @ref length(), or if the end exceeds @ref length().
+ */
 void String::checkIndexRange(std::pair<size_t, size_t> range) const
 {
     auto [start, end] = range;
@@ -438,13 +850,16 @@ void String::checkIndexRange(std::pair<size_t, size_t> range) const
 }
 
 /**
- * Create a range from specified `start`, and of the given `length`
- * @param start The start of the range (inclusive)
- * @param length The length of the range
- * 
- * @return The half-closed range [`start`, `end`), where `end = start + length`.
- * When `end` exceeds the length of the string or may overflow, it is capped to
- * to the length of the string.
+ * @brief Converts a start position and length into a half-open range.
+ *
+ * @param start The start of the range (inclusive).
+ * @param length The requested length of the range.
+ *
+ * @return The half-open range <tt>[start, end)</tt>, where
+ * <tt>end = start + length</tt>. When the end exceeds the string length or the
+ * addition would overflow, the end is capped to the string length.
+ *
+ * @throws std::out_of_range If @p start is not less than @ref length().
  */
 std::pair<size_t, size_t> String::getRangeFromStartAndLength(size_t start, size_t length) const
 {
@@ -456,25 +871,51 @@ std::pair<size_t, size_t> String::getRangeFromStartAndLength(size_t start, size_
     return { start, end <= length_ ? end : length_ };
 }
 
+/**
+ * @brief Returns the current allocated capacity.
+ *
+ * @return Number of bytes currently owned by the string.
+ */
 size_t String::capacity() const
 {
     return capacity_;
 }
 
+/**
+ * @brief Replaces the stored capacity value.
+ *
+ * @param capacity New capacity value.
+ * @return The previous capacity value.
+ */
 size_t String::setCapacity(size_t capacity)
 {
     return std::exchange(capacity_, capacity);
 }
 
+/**
+ * @brief Replaces the stored length value.
+ *
+ * @param length New length value.
+ * @return The previous length value.
+ */
 size_t String::setLength(size_t length)
 {
     return std::exchange(length_, length);
 }
 
 /**
- * Allocates enough memory for the given new length.
- * 
- * @returns Pointer to the previous data if reallocation occurred, otherwise `nullptr`.
+ * @brief Ensures enough storage for @p newLength characters.
+ *
+ * Allocation is performed before any member state is committed, so a failed
+ * allocation leaves the object unchanged. The function writes a null terminator
+ * at @p newLength and returns the previously owned buffer when reallocation
+ * occurred.
+ *
+ * @param newLength Required character length.
+ * @return Previously owned buffer when reallocation occurred, otherwise
+ * @c nullptr.
+ *
+ * @throws std::bad_alloc If allocation fails.
  */
 char *String::reallocate(size_t newLength)
 {
@@ -497,9 +938,15 @@ char *String::reallocate(size_t newLength)
 }
 
 /**
- * Allocates enough memory for the given length, and updates the length.
- * 
- * @returns The pointer to the previous data if reallocation occurred, otherwise `nullptr`.
+ * @brief Reallocates storage and updates the stored length.
+ *
+ * @param newLength New character length.
+ * @return Previously owned buffer when reallocation occurred, otherwise
+ * @c nullptr.
+ *
+ * @throws std::bad_alloc If allocation fails.
+ *
+ * @warning The caller must release the returned buffer when it is non-null.
  */
 char *String::reallocateAndUpdateLength(size_t newLength)
 {
@@ -510,10 +957,12 @@ char *String::reallocateAndUpdateLength(size_t newLength)
 }
 
 /**
- * Resizes the string capacity.
- * 
- * This allocates enough memory for the new length, and copies the
- * previous data over.
+ * @brief Resizes storage, preserving existing content.
+ *
+ * @param newLength New character length.
+ * @return A reference to @c *this.
+ *
+ * @throws std::bad_alloc If allocation fails.
  */
 String& String::resize(size_t newLength)
 {
@@ -529,23 +978,36 @@ String& String::resize(size_t newLength)
 }
 
 /**
- * Resizes the string capacity, and updates the length.
- * 
- * This allocates enough memory for the new length, copies the previous
- * data over, and updates the string length to the new length.
- * 
- * @returns The old length
+ * @brief Resizes storage, preserving content, and updates the length.
+ *
+ * @param newLength New character length.
+ * @return The previous length.
+ *
+ * @throws std::bad_alloc If allocation fails.
  */
 size_t String::resizeAndUpdateLength(size_t newLength)
 {
     return resize(newLength).setLength(newLength);
 }
 
+/**
+ * @brief Exchanges the contents of two strings.
+ *
+ * @param first First string.
+ * @param second Second string.
+ */
 void swap(String& first, String& second) noexcept
 {
     first.swap(second);
 }
 
+/**
+ * @brief Compares two strings for content equality.
+ *
+ * @param lhs Left-hand string.
+ * @param rhs Right-hand string.
+ * @return @c true when both strings have the same length and content.
+ */
 bool operator==(const String& lhs, const String& rhs)
 {
     if (lhs.length() != rhs.length()) return false;
@@ -553,17 +1015,33 @@ bool operator==(const String& lhs, const String& rhs)
     return std::strcmp(lhs.cStr(), rhs.cStr()) == 0;
 }
 
+/**
+ * @brief Lexicographically orders two strings.
+ *
+ * @param lhs Left-hand string.
+ * @param rhs Right-hand string.
+ * @return @c std::strong_ordering::less, @c equal, or @c greater.
+ */
 std::strong_ordering operator<=>(const String& lhs, const String& rhs)
 {
     auto cmp { std::strcmp(lhs.cStr(), rhs.cStr()) };
 
     if (cmp == 0) return std::strong_ordering::equal;
 
-    return cmp < 0 
-        ? std::strong_ordering::less 
+    return cmp < 0
+        ? std::strong_ordering::less
         : std::strong_ordering::greater;
 }
 
+/**
+ * @brief Concatenates two strings into a new string.
+ *
+ * @param lhs Left-hand string.
+ * @param rhs Right-hand string.
+ * @return A new string containing @p lhs followed by @p rhs.
+ *
+ * @throws std::bad_alloc If storage allocation fails.
+ */
 String operator+(const String& lhs, const String& rhs)
 {
     return String::concat(lhs, rhs);
