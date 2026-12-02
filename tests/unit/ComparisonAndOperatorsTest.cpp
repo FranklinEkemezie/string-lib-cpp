@@ -1,6 +1,8 @@
 #include "TestHarness.hpp"
 #include "String.cppm"
 
+#include <print>
+
 TEST_CASE(Comparison, EqualityAndInequalityContentBased)
 {
     const String empty1;
@@ -33,7 +35,7 @@ TEST_CASE(Comparison, EqualityAfterMutationsAndClear)
     EXPECT_TRUE(s == String { "" });
 
     String r { "abracadabra" };
-    r.remove({ 3, 6 });
+    r.remove({ 3, 7 });
     EXPECT_TRUE(r == String { "abrabra" });
 }
 

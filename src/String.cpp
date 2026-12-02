@@ -252,14 +252,7 @@ String& String::remove(size_t start)
 
 String& String::replace(std::pair<size_t, size_t> range, const String& str)
 {
-    checkIndexRange(range);
-
-    if (isEmpty() || str.isEmpty()) return *this;
-
-    remove(range);
-    insert(range.first, str);
-
-    return *this;
+    return remove(range).insertOrAppend(range.first, str);
 }
 
 String& String::replace(size_t start, size_t length, const String& str)

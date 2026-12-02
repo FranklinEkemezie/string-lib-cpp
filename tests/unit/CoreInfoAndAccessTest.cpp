@@ -34,13 +34,13 @@ TEST_CASE(Access, GetAndSetCharAtValidIndices)
 TEST_CASE(Access, GetAndSetCharAtOutOfBoundsThrow)
 {
     String empty;
-    EXPECT_THROW(empty.getCharAt(0), std::invalid_argument);
-    EXPECT_THROW(empty.setCharAt(0, 'x'), std::invalid_argument);
+    EXPECT_THROW(empty.getCharAt(0), std::out_of_range);
+    EXPECT_THROW(empty.setCharAt(0, 'x'), std::out_of_range);
 
     String s { "abc" };
-    EXPECT_THROW(s.getCharAt(3), std::invalid_argument);
-    EXPECT_THROW(s.getCharAt(100), std::invalid_argument);
-    EXPECT_THROW(s.setCharAt(3, 'z'), std::invalid_argument);
+    EXPECT_THROW(s.getCharAt(3), std::out_of_range);
+    EXPECT_THROW(s.getCharAt(100), std::out_of_range);
+    EXPECT_THROW(s.setCharAt(3, 'z'), std::out_of_range);
     EXPECT_STREQ(s.cStr(), "abc");
 }
 
@@ -68,7 +68,7 @@ TEST_CASE(Access, SubscriptOperatorReadWriteBoundsAndConstCorrectness)
     s[1] = 'y';
     EXPECT_STREQ(s.cStr(), "ayracadabra");
 
-    EXPECT_THROW(s[11], std::invalid_argument);
+    EXPECT_THROW(s[11], std::out_of_range);
 
     // TRS 6: Read-only access paths must prevent modification on const String objects.
     constexpr bool constSubscriptReturnsMutableRef =
