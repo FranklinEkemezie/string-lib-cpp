@@ -13,15 +13,32 @@ String::String()
     resize(0);
 }
 
-String::String(const char* str)
+/**
+ * The newly created `String` takes ownership of the `str` pointer
+ */
+String::String(char *str)
 {
-    resize(std::strlen(str));
+    checkStrPtr(str);
+
+    auto strLen { std::strlen(str) };
+
+    setCapacity(strLen);
+    setLength(strLen);
+
+    data_.reset(str);
+}
+
+String::String(const char *str)
+{
+    checkStrPtr(str);
+
+    resizeAndUpdateLength(std::strlen(str));
     std::strcpy(data_.get(), str);
 }
 
 String::String(const String& src)
 {
-    resize(src.length_);
+    reallocateAndUpdateLength(src.length_);
     std::strcpy(data_.get(), src.cStr());
 }
 
@@ -72,16 +89,14 @@ bool String::isEmpty() const
     return length_ == 0;
 }
 
-const char* String::cStr() const
+const char *String::cStr() const
 {
     return data_ ? data_.get() : "";
 }
 
 char String::getCharAt(size_t index) const
 {
-
     checkIndex(index);
-
 
     return data_[index];
 }
@@ -107,8 +122,7 @@ char String::last() const
 
 void String::clear()
 {
-    length_     = 0;
-    capacity_   = 1;
+    resizeAndUpdateLength(0);
 }
 
 void String::replace(const String& str)
@@ -118,19 +132,18 @@ void String::replace(const String& str)
 
 String& String::append(const String& str)
 {
-    return append(str.cStr());
+    if (!! str)
+    {
+        auto oldLength { resizeAndUpdateLength(length_ + str.length()) };
+        std::strcpy(data_.get() + oldLength, str.cStr());
+    }
+
+    return *this;
 }
 
 String& String::append(const char *str)
 {
-    auto strLength { std::strlen(str) };
-
-    if (! strLength) return *this;
-
-    auto oldLength { resize(length_ + strLength) };
-    std::strcpy(data_.get() + oldLength, str);
-
-    return *this;
+    return append(String { str });
 }
 
 String& String::append(const char c)
@@ -151,42 +164,78 @@ String& String::operator+=(const String& str)
 
 String& String::insert(size_t index, const String& str)
 {
+    checkIndex(index);
 
-    if (! str) return *this;
+    if (!! str)
+    {
 
-    auto oldLength { resize(length_ + str.length()) };
+        if (this == &str)
+        {
+            auto strCopy { str };
+            return insert(index, strCopy);
+        }
 
-    // create space to insert
-    std::memmove(
-        data_.get() + index + str.length(),
-        data_.get() + index,
-        oldLength - index
-    );
+        auto strLength { str.length() };
+        auto oldLength { length() };
+        auto newLength { oldLength + strLength };
 
-    // copy string in the space
-    std::strncpy(data_.get() + index, str.cStr(), str.length());
+        auto oldData { reallocateAndUpdateLength(newLength) };
+
+        if (oldData)
+        {            
+
+            // copy first section
+            std::strncpy(data_.get(), oldData, index);
+
+            // copy middle section
+            std::strncpy(data_.get() + index, str.cStr(), strLength);
+
+            // copy last section
+            std::strncpy(data_.get() + index + strLength, oldData + index, oldLength - index);
+
+            delete[] oldData;
+        }
+        else
+        {
+            // create space to insert
+            std::memmove(
+                data_.get() + index + str.length(),
+                data_.get() + index,
+                oldLength - index
+            );
+
+            // copy string in the space
+            std::strncpy(data_.get() + index, str.cStr(), str.length());
+        }
+
+    }
 
     return *this;
 }
 
+String& String::insertOrAppend(size_t pos, const String& str)
+{
+    return pos >= length() ? append(str) : insert(pos, str);
+}
+
 String& String::remove(std::pair<size_t, size_t> range)
 {
-    if (isEmpty()) return *this;
-
     checkIndexRange(range);
 
     auto [start, end] = range;
 
     // The string is divided into three sections:
-    // [0, start - 1]; [start, end]; [end + 1, length]
+    // [0, start); [start, end); [end, length)
 
-    // Shift section [end + 1, length] forward to overwrite [start + 1, end]
-    auto shiftLength { length() - end + 2 };
-    std::memmove(data_.get() + start, data_.get() + end + 1, shiftLength);
+    // Shift section [end + 1, length) forward to overwrite [start, end)
+    // Length of section [x, y) = y - x
+
+    auto shiftLength { length() - end };
+    std::memmove(data_.get() + start, data_.get() + end, shiftLength);
 
     // Resize to length of first and last section, 
     // with the middle section omitted and overwritten
-    resize(start + shiftLength);
+    resizeAndUpdateLength(start + shiftLength);
 
     return *this;
 }
@@ -292,9 +341,11 @@ String String::subString(std::pair<size_t, size_t> range) const
 
     auto [start, end] = range;
 
-    auto subStrLength { end - start + 1 };
-    char *subStr { new char[subStrLength + 1] };
+    auto subStrLength { end - start };
+
+    auto subStr { new char[subStrLength + 1] };
     subStr[subStrLength] = '\0';
+
     std::strncpy(subStr, cStr() + start, subStrLength);
 
     return String { subStr };
@@ -336,51 +387,155 @@ constexpr size_t String::findNextCapacity(size_t length)
     return length + 1;
 }
 
+void String::checkStrPtr(const char* str) const
+{
+    if (str) return;
+
+    throw std::invalid_argument { "Invalid pointer: string pointer cannot be null" };
+}
+
 void String::checkIndex(size_t index) const
 {
-    if (index >= length_)
+    if (index >= length())
     {
-        throw std::invalid_argument { std::format("Index [{}] is out of range", index) };
+        throw std::out_of_range{ std::format("Index [{}] must be less than string length", index) };
     }
 }
 
 void String::checkIndexRange(std::pair<size_t, size_t> range) const
 {
-    try
+    auto [start, end] = range;
+
+    if (start > end)
     {
-        checkIndex(range.first);
-        checkIndex(range.second);
+        throw std::out_of_range { std::format(
+            "Inverted range {}: "
+            "a must be greater than b for range (a, b)",
+            range
+        ) };
     }
-    catch(const std::exception& e)
+
+    if (start >= length())
     {
-        throw std::invalid_argument { std::format("Invalid range: {}", e.what()) };
+        throw std::out_of_range { std::format(
+            "Invalid range {}: "
+            "`start` must be less than the string length",
+            range
+        ) };
     }
-    
+
+    if (end > length())
+    {
+        throw std::out_of_range { std::format(
+            "Invalid range {}: "
+            "`end` must be less than or equal to string length",
+            range
+        ) };
+    }
 }
 
-size_t String::resize(size_t length)
-{
-    auto oldLength { length_ };
-    length_ = length;
-
-    auto newCapacity { findNextCapacity(length_) };
-    if (capacity_ < newCapacity)
-    {
-        char *data { new char[newCapacity] };
-        std::strcpy(data, cStr());
-
-        capacity_ = newCapacity;
-        data_.reset(data);
-    }
-
-    data_[length_] = '\0';
-    return oldLength;
-}
-
+/**
+ * Create a range from specified `start`, and of the given `length`
+ * @param start The start of the range (inclusive)
+ * @param length The length of the range
+ * 
+ * @return The half-closed range [`start`, `end`), where `end = start + length`.
+ * When `end` exceeds the length of the string or may overflow, it is capped to
+ * to the length of the string.
+ */
 std::pair<size_t, size_t> String::getRangeFromStartAndLength(size_t start, size_t length) const
 {
-    auto end { start + length - 1 };
-    return { start, end < length_ ? end : length_ - 1 };
+    checkIndex(start);
+
+    auto isOverflow { start > std::numeric_limits<size_t>::max() - length };
+    auto end { ! isOverflow ? start + length : length_ };
+
+    return { start, end <= length_ ? end : length_ };
+}
+
+size_t String::capacity() const
+{
+    return capacity_;
+}
+
+size_t String::setCapacity(size_t capacity)
+{
+    return std::exchange(capacity_, capacity);
+}
+
+size_t String::setLength(size_t length)
+{
+    return std::exchange(length_, length);
+}
+
+/**
+ * Allocates enough memory for the given new length.
+ * 
+ * @returns Pointer to the previous data if reallocation occurred, otherwise `nullptr`.
+ */
+char *String::reallocate(size_t newLength)
+{
+    char *oldData { nullptr };
+    auto newCapacity { findNextCapacity(newLength) };
+
+    if (capacity() < newCapacity)
+    {
+        char *newData { new char[newCapacity] };
+
+        oldData = data_.release();
+        data_.reset(newData);
+
+        setCapacity(newCapacity);
+    }
+
+    data_[newLength] = '\0';
+
+    return oldData;
+}
+
+/**
+ * Allocates enough memory for the given length, and updates the length.
+ * 
+ * @returns The pointer to the previous data if reallocation occurred, otherwise `nullptr`.
+ */
+char *String::reallocateAndUpdateLength(size_t newLength)
+{
+    auto oldData { reallocate(newLength) };
+    setLength(newLength);
+
+    return oldData;
+}
+
+/**
+ * Resizes the string capacity.
+ * 
+ * This allocates enough memory for the new length, and copies the
+ * previous data over.
+ */
+String& String::resize(size_t newLength)
+{
+    auto oldData { reallocate(newLength) };
+    if (oldData != nullptr && length() != 0)
+    {
+        std::strcpy(data_.get(), oldData);
+    }
+
+    delete[] oldData;
+
+    return *this;
+}
+
+/**
+ * Resizes the string capacity, and updates the length.
+ * 
+ * This allocates enough memory for the new length, copies the previous
+ * data over, and updates the string length to the new length.
+ * 
+ * @returns The old length
+ */
+size_t String::resizeAndUpdateLength(size_t newLength)
+{
+    return resize(newLength).setLength(newLength);
 }
 
 void swap(String& first, String& second) noexcept

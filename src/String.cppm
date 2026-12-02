@@ -14,6 +14,7 @@ class String
         // String Construction and Initialisation
 
         String();
+        String(char *str);
         String(const char *str);
 
         virtual ~String() = default;
@@ -55,6 +56,7 @@ class String
         // Insertion, Removal, and Replacement
 
         String& insert(size_t index, const String& str);
+        String& insertOrAppend(size_t pos, const String& str);
         String& remove(std::pair<size_t, size_t> range);
         String& remove(size_t start, size_t length);
         String& remove(size_t start);
@@ -85,10 +87,19 @@ class String
     private:
         constexpr static size_t findNextCapacity(size_t length);
 
+        void checkStrPtr(const char *str) const;
         void checkIndex(size_t index) const;
         void checkIndexRange(std::pair<size_t, size_t> range) const;
-        size_t resize(size_t length);
         std::pair<size_t, size_t> getRangeFromStartAndLength(size_t start, size_t length) const;
+
+        size_t capacity() const;
+        size_t setCapacity(size_t capacity);
+        size_t setLength(size_t length);
+
+        char *reallocate(size_t newLength);
+        char *reallocateAndUpdateLength(size_t newLength);
+        String& resize(size_t newLength);
+        size_t resizeAndUpdateLength(size_t length);
 
     private:
 
