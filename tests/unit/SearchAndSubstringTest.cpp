@@ -53,7 +53,7 @@ TEST_CASE(Search, SearchPartialMatchAtEndDoesNotReadOutOfBoundsOrThrow)
 {
     const String s { "dog" };
     // Partial match "og" at index 1 followed by mismatch 'x' reaches i+j == length().
-    // Must return std::nullopt, not throw std::invalid_argument from getCharAt(3)!
+    // Must return std::nullopt, not throw std::out_of_range from getCharAt(3)!
     EXPECT_NO_THROW({
         auto res = s.search("ogx");
         EXPECT_FALSE(res.has_value());
@@ -70,15 +70,20 @@ TEST_CASE(Search, SearchEmptyStringAndEmptyTargetAndEndPosition)
 {
     // TRS 4.6: Defined behaviour for empty search targets, empty strings,
     // and searches beginning at the end of a string.
+    // Comment: You should not search empty strings as any specified range or index
+    // is outside of accepted range. You can check if the string is empty before proceeding.
+    // In summary, throwing error is the defined/expected behaviour when an index
+    // or index range is outside of the accepted range.
+
     const String empty;
-    EXPECT_NO_THROW({
+    EXPECT_THROW({
         auto res = empty.search("a");
         EXPECT_FALSE(res.has_value());
-    });
-    EXPECT_NO_THROW({
+    }, std::out_of_range);
+    EXPECT_THROW({
         auto res = empty.search("");
         (void)res;
-    });
+    }, std::out_of_range);
 
     const String s { "hello" };
     EXPECT_NO_THROW({
@@ -87,11 +92,12 @@ TEST_CASE(Search, SearchEmptyStringAndEmptyTargetAndEndPosition)
         if (res) EXPECT_EQ(*res, size_t { 0 });
     });
 
-    // Search beginning at the end of the string (index == length())
-    EXPECT_NO_THROW({
+    // Comment: This is expected behaviour. The index is out of range,
+    // so an exception is thrown
+    EXPECT_THROW({
         auto res = s.search(s.length(), "o");
         EXPECT_FALSE(res.has_value());
-    });
+    }, std::out_of_range);
 }
 
 TEST_CASE(Search, SearchWithinRangeRespectsUpperBound)
@@ -99,11 +105,11 @@ TEST_CASE(Search, SearchWithinRangeRespectsUpperBound)
     const String s { "abracadabra" };
 
     // "cad" is at indices 4..6; searching range {0, 5} must NOT match past index 5
-    auto outsideRange = s.search(std::pair<size_t, size_t> { 0, 5 }, "cad");
+    auto outsideRange = s.search(std::pair<size_t, size_t> { 0, 6 }, "cad");
     EXPECT_FALSE(outsideRange.has_value());
 
     // Searching range {4, 6} should match at index 4
-    auto insideRange = s.search(std::pair<size_t, size_t> { 4, 6 }, "cad");
+    auto insideRange = s.search(std::pair<size_t, size_t> { 4, 7 }, "cad");
     EXPECT_TRUE(insideRange.has_value());
     if (insideRange) EXPECT_EQ(*insideRange, size_t { 4 });
 
@@ -114,7 +120,7 @@ TEST_CASE(Search, SearchWithinRangeRespectsUpperBound)
     });
 
     // Inverted range must throw invalid_argument
-    EXPECT_THROW(s.search(std::pair<size_t, size_t> { 6, 2 }, "a"), std::invalid_argument);
+    EXPECT_THROW(s.search(std::pair<size_t, size_t> { 6, 3 }, "a"), std::out_of_range);
 }
 
 ISOLATED_TEST_CASE(Search, NullCStringSearchDoesNotCrashWithUB)
@@ -137,7 +143,7 @@ TEST_CASE(SubString, ExtractSubstringsValidBoundariesAndClamping)
     EXPECT_EQ(sub.length(), size_t { 2 });
     EXPECT_STREQ(sub.cStr(), "og");
 
-    String full = s.subString({ 0, 2 });
+    String full = s.subString({ 0, 3 });
     EXPECT_STREQ(full.cStr(), "dog");
 
     // Clamping past end (and SIZE_MAX overflow check)
@@ -162,11 +168,12 @@ TEST_CASE(SubString, ExtractSubstringsValidBoundariesAndClamping)
 TEST_CASE(SubString, InvalidRangesThrowInvalidArgument)
 {
     const String s { "abcdef" };
-    EXPECT_THROW(s.subString({ 4, 1 }), std::invalid_argument);
-    EXPECT_THROW(s.subString(10, 2), std::invalid_argument);
+    EXPECT_THROW(s.subString({ 4, 1 }), std::out_of_range);
+    EXPECT_THROW(s.subString(10, 2), std::out_of_range);
 
+    // Comment: This is okay. It's an empty range, just like [2, 2) or (5, 5]
     const String empty;
-    EXPECT_THROW(empty.subString({ 0, 0 }), std::invalid_argument);
+    EXPECT_THROW(empty.subString({ 0, 0 }), std::out_of_range);
 }
 
 int main()

@@ -267,43 +267,52 @@ String& String::replace(size_t start, const String& str)
 
 std::optional<size_t> String::search(char c) const
 {
-    for (size_t i { 0 }; i < length(); i++)
-    {
-        if (getCharAt(i) == c) return i;
-    }
+    const auto str { cStr() };
+    const auto result { std::strchr(cStr(), c) };
 
-    return { 0 };
+    if (! result) return std::nullopt;
+
+    return static_cast<size_t>(result - str);
 }
 
-std::optional<size_t> String::search(const char* str) const
+std::optional<size_t> String::search(const char *str) const
 {
     return search(0, str);
 }
 
-std::optional<size_t> String::search(std::pair<size_t, size_t> range, const char* str) const
+std::optional<size_t> String::search(std::pair<size_t, size_t> range, const char *str) const
 {
     checkIndexRange(range);
-
-    if (isEmpty()) return { 0 };
+    checkStrPtr(str);
 
     auto [start, end] = range;
-    for (size_t i { start }; i <= end; i++)
-    {
-        size_t j { 0 };
-        for ( ; str[j] != '\0' && getCharAt(i + j) == str[j]; j++);
+    const auto strLength { std::strlen(str) };
 
-        if (str[j] == '\0') return i;
+    if (! isEmpty() && strLength <= length())
+    { 
+        for (size_t i { start }; i < end; i++)
+        {
+            size_t j { 0 };
+
+            while (
+                j < strLength && 
+                i + j < end &&
+                data_[i + j] == str[j]
+            ) j++;
+
+            if (j == strLength) return i;
+        }
     }
 
-    return { 0 };
+    return std::nullopt;
 }
 
-std::optional<size_t> String::search(size_t start, size_t length, const char* str) const
+std::optional<size_t> String::search(size_t start, size_t length, const char *str) const
 {
     return search(getRangeFromStartAndLength(start, length), str);
 }
 
-std::optional<size_t> String::search(size_t start, const char* str) const
+std::optional<size_t> String::search(size_t start, const char *str) const
 {
     return search(getRangeFromStartAndLength(start, length()), str);
 }
