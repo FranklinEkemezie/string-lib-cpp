@@ -1,112 +1,240 @@
 # string-lib-cpp
 
-A custom C++23 string library developed from scratch as an exercise based on [docs/TRS.md](docs/TRS.md), focusing on explicit ownership and management of dynamically allocated character storage without wrapping `std::string`.
+A from-scratch, C++23 string library that owns and manages its own dynamically
+allocated character storage. It is intentionally implemented without wrapping
+`std::string`, making it a compact study in RAII, copy/move semantics, bounds
+checking, and exception safety.
 
-> **Current Status:** This repository contains the initial `String` implementation alongside an intentionally failing specification-driven test suite, compile-time checks, and grouped issue reports (`docs/issues/`). The library source in `src/` is preserved as-is so each defect, edge case, specification gap, and performance improvement can be learned and resolved incrementally.
+The project follows the requirements in the
+[Technical Requirements Specification](docs/TRS.md), with the public contract
+and design decisions recorded in [SPECIFICATION.md](docs/SPECIFICATION.md) and
+[DESIGN.md](docs/DESIGN.md).
 
 ---
 
-## Repository Structure
+## Highlights
 
-```text
-string-lib/
-├── src/
-│   ├── String.cppm          # Public String class declaration (header-style interface)
-│   └── String.cpp           # String class implementation
-├── app/
-│   └── main.cpp             # Sample program demonstrating String operations
-├── tests/
-│   ├── TestHarness.hpp      # Lightweight C++23 test runner with fork-isolated crash checks
-│   ├── unit/                # Functional, lifecycle, bounds, and memory-safety unit tests
-│   └── compile_checks/      # Compile-time interface & const-correctness diagnostic checks
-├── docs/
-│   ├── TRS.md               # Technical Requirements Specification
-│   └── issues/              # Offline mirror of grouped GitHub issues
-├── Makefile                 # Build configuration for library, app, and unit tests
-└── run_tests.sh             # Test execution script (supports VALGRIND)
-```
+- Explicit ownership through `std::unique_ptr<char[]>`.
+- Deep-copy and move-aware construction, assignment, and destruction.
+- Checked character access and half-open range operations.
+- Search, substring, append, insert, remove, and replace operations.
+- Lexicographical ordering through `operator<=>`.
+- A functional unit-test suite with fork-isolated crash checks.
+- Compile-time checks for header hygiene and const correctness.
+- Doxygen-style API documentation in the public header.
 
 ---
 
 ## Requirements
 
-- **Compiler:** C++23-capable compiler (`g++` 14+/15+ or `clang++`)
-- **Build tool:** GNU `make`
-- **Memory diagnostics (optional, recommended):** `valgrind` (Memcheck)
+| Tool | Version / notes |
+|------|-----------------|
+| C++ compiler | C++23-capable `g++` (14+) or `clang++` |
+| Build tool | GNU `make` |
+| Memory diagnostics | `valgrind` (optional, recommended) |
+
+The project is built and tested on Linux. No external string-processing
+libraries are required.
 
 ---
 
-## Building and Running
+## Repository Layout
 
-### Build the library and sample application
-
-```bash
-make build       # Debug build (-g3 -O0) -> build/debug/__starter
-make release     # Release build (-O2 -DNDEBUG) -> build/release/__starter
-make run         # Build and run the sample application
-make clean       # Remove build artifacts
+```text
+string-lib/
+├── src/
+│   ├── String.cppm          # Public String interface (Doxygen-documented)
+│   └── String.cpp           # Implementation
+├── app/
+│   └── main.cpp             # Sample program and stress demonstrations
+├── tests/
+│   ├── TestHarness.hpp      # Lightweight C++23 test runner
+│   ├── unit/                # Functional, lifecycle, bounds, and memory tests
+│   └── compile_checks/      # Compile-time interface diagnostics
+├── docs/
+│   ├── TRS.md               # Technical Requirements Specification
+│   ├── SPECIFICATION.md     # Public contract and approved clarifications
+│   ├── DESIGN.md            # Ownership, invariants, and engineering notes
+│   └── issues/              # Offline mirror of tracked issues
+├── Makefile                 # Build configuration
+└── run_tests.sh             # Test runner (supports VALGRIND)
 ```
 
-### Run the unit test suite
+---
+
+## Building
+
+```bash
+# Debug build (default): build/debug/string_lib and build/debug/libstring_lib.a
+make build
+
+# Release build: build/release/string_lib and build/release/libstring_lib.a
+make BUILD_TYPE=release build
+
+# Build and run the sample program
+make run
+
+# Remove all build artifacts
+make clean
+```
+
+The build separates the library, the sample application, and the test binaries.
+Build outputs live under `build/` and are not mixed with source files.
+
+---
+
+## Testing
+
+Run the functional unit suite:
 
 ```bash
 make test
 ```
 
-> **Note:** Several unit tests are expected to fail (and some isolated tests catch `SIGSEGV`/`SIGABRT`) until the tracked issues in [docs/issues/](docs/issues/README.md) are resolved.
-
-### Run tests under Valgrind Memcheck
+Run the same suite under Valgrind Memcheck:
 
 ```bash
 VALGRIND="valgrind --leak-check=full --show-leak-kinds=all --error-exitcode=1" make test
 ```
 
-### Run compile-time specification checks
-
-These checks verify compiler diagnostics that cannot be included in the main unit-test binaries (double-include guards, `operator<=>`, `operator<<`, and `const` `operator[]`):
+Run the compile-time interface checks:
 
 ```bash
 sh tests/compile_checks/run_compile_checks.sh
 ```
 
+### Current test status
+
+- The functional unit suite passes with the default build.
+- Valgrind Memcheck still reports capacity-accounting defects for strings whose
+  lengths are powers of two. These are tracked in
+  [docs/issues/01-memory-safety-and-capacity-management.md](docs/issues/01-memory-safety-and-capacity-management.md).
+- The stream-output compile check is expected to fail until `operator<<` is
+  implemented; see
+  [docs/issues/05-api-interface-and-specification-gaps.md](docs/issues/05-api-interface-and-specification-gaps.md).
+
+The issue index in [docs/issues/README.md](docs/issues/README.md) lists every
+known defect, its affected tests, and its recommended fix order.
+
 ---
 
-## Using the Library in Another C++ Project
+## Using the Library
 
 1. Build the static library:
+
    ```bash
    make BUILD_TYPE=release build
    ```
-   This produces `build/release/lib__starter.a`.
-2. Compile your client translation unit with `-std=c++23` and include path `-I path/to/string-lib/src`, linking against `lib__starter.a`:
+
+   This produces `build/release/libstring_lib.a`.
+
+2. Compile a client translation unit with C++23 and the library include path:
+
    ```bash
-   g++ -std=c++23 -I path/to/string-lib/src main.cpp path/to/string-lib/build/release/lib__starter.a -o my_app
+   g++ -std=c++23 \
+       -I path/to/string-lib/src \
+       main.cpp \
+       path/to/string-lib/build/release/libstring_lib.a \
+       -o my_app
    ```
-3. In your C++ source file, include `"String.cppm"` (note: currently structured as a header include rather than a compiled C++20 module unit).
+
+3. Include the public interface and use the type:
+
+   ```cpp
+   #include "String.cppm"
+
+   int main()
+   {
+       String greeting { "Hello" };
+       greeting.append(", world");
+
+       String sub { greeting.subString(0, 5) };
+       if (auto pos = greeting.search("world"))
+       {
+           greeting.setCharAt(*pos, 'W');
+       }
+
+       return greeting == String { "Hello, World" } ? 0 : 1;
+   }
+   ```
+
+`String.cppm` is currently consumed as a header (it is not compiled as a C++20
+module unit). The filename is retained for future module migration.
 
 ---
 
-## Supported Functionality (Current Interface)
+## API Overview
 
-Declared in [src/String.cppm](src/String.cppm):
+### Construction and lifecycle
 
-- **Construction & Lifecycle:** Default, `const char*`, copy/move constructors, copy/move/`const char*` assignment, `swap` (member & free).
-- **Core Information:** `length()`, `isEmpty()`, `cStr()`.
-- **Access & Modification:** `getCharAt()`, `setCharAt()`, `first()`, `last()`, `clear()`, `replace()`, `operator[]`.
-- **Appending & Concatenation:** `append()` (`const String&`, `const char*`, `char`), `String::concat()`, `operator+=`, `operator+`.
-- **Insertion, Removal & Replacement:** `insert()`, `remove()` (range, start+length, start), `replace()` (range, start+length, start).
-- **Searching & Substrings:** `search()` (`char`, `const char*`, `const String&`, with optional range/start/length), `subString()`.
-- **Operators:** `operator==` (and synthesized `!=`), `operator!` (emptiness check), `operator<=>` (currently broken for external callers due to `auto` return type).
+`String()`, `String(const char *)`, copy/move constructors, copy/move
+assignment, `swap`, and `operator=` for C strings.
+
+### Core information
+
+`length()`, `isEmpty()`, and `cStr()`.
+
+### Access and modification
+
+`getCharAt()`, `setCharAt()`, `first()`, `last()`, `clear()`, `replace()`, and
+checked `operator[]` overloads for const and mutable access.
+
+### Appending and concatenation
+
+`append()` for `String`, `const char *`, and `char`; `String::concat()`;
+`operator+=`; and `operator+`.
+
+### Insertion, removal, and replacement
+
+`insert()`, `insertOrAppend()`, `remove()` (range, start + length, start), and
+`replace()` (range, start + length, start).
+
+### Searching and substrings
+
+`search()` for characters, C strings, and `String` objects, with optional
+range/start/length overloads; `subString()` with range or start + length.
+
+### Comparison
+
+Content-based `operator==`, synthesized `!=`, and `operator<=>` for
+lexicographical ordering.
 
 ---
 
-## Known Limitations & Tracked Issues
+## Ranges, Errors, and Ownership
 
-- See [docs/issues/README.md](docs/issues/README.md) for the offline index and recommended fix order across:
-  1. Memory safety & capacity off-by-one bugs (`findNextCapacity`, `resize`, `subString` leak)
-  2. Null-pointer handling, `clear()` invariants, and self-modification use-after-free
-  3. Bounds checking, integer underflow/overflow, and `remove`/`replace`/`last` bugs
-  4. `search()` return values, out-of-bounds partial matches, and range limits
-  5. API/specification gaps (`operator<=>`, `operator<<`, `const` `operator[]`, header guards, documentation)
-  6. Performance & unnecessary allocations/copies
-- Out-of-scope features (per [docs/TRS.md](docs/TRS.md) §12): templates, Unicode grapheme/normalization, regex, custom allocators, thread-safe concurrent mutation, and SSO.
+- Ranges are **half-open**: `[first, second)`.
+- `first` must be less than `length()`; `second` must not exceed `length()`.
+- Index and range violations throw `std::out_of_range`.
+- Null C-string pointers throw `std::invalid_argument`.
+- `first()` and `last()` on an empty string throw `std::logic_error`.
+- `insert()` rejects insertion at `length()`; use `append()` or
+  `insertOrAppend()`.
+- Pointers returned by `cStr()` are invalidated by reallocating or modifying
+  operations.
+
+See [SPECIFICATION.md](docs/SPECIFICATION.md) for the complete contract and
+[DESIGN.md](docs/DESIGN.md) for the ownership and exception-safety rationale.
+
+---
+
+## Known Limitations
+
+The following items are intentionally tracked rather than hidden:
+
+1. Capacity accounting is off by one for power-of-two lengths
+   ([issue 01](docs/issues/01-memory-safety-and-capacity-management.md)).
+2. Self-append through `append(const String&)` can read a freed buffer when
+   reallocation occurs
+   ([issue 02](docs/issues/02-null-pointer-and-lifecycle-edge-cases.md)).
+3. `last()` on an empty string reports `std::out_of_range` with an underflowed
+   index ([issue 03](docs/issues/03-bounds-validation-and-mutation-bugs.md)).
+4. `operator<<` is not implemented yet
+   ([issue 05](docs/issues/05-api-interface-and-specification-gaps.md)).
+5. `operator=(const char *)` still allocates a temporary even when existing
+   capacity would suffice
+   ([issue 06](docs/issues/06-performance-and-unnecessary-copying.md)).
+
+Features explicitly out of scope include templates in the public interface,
+Unicode grapheme handling, regular expressions, custom allocators, thread-safe
+concurrent mutation, and small-string optimization (SSO).
