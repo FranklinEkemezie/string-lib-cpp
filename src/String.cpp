@@ -40,7 +40,7 @@ String::String(char *str)
 
     auto strLen { std::strlen(str) };
 
-    setCapacity(strLen);
+    setCapacity(strLen + 1);
     setLength(strLen);
 
     data_.reset(str);
@@ -756,26 +756,34 @@ bool String::operator!() const
 }
 
 /**
- * @brief Computes the next power-of-two capacity for a requested length.
+ * @brief Computes a capacity that can hold @p length characters and a terminator.
+ *
+ * The result is the smallest power of two greater than or equal to
+ * <tt>length + 1</tt> for lengths that fit in 32 bits. Larger lengths still
+ * produce a value greater than @p length, but the result is not guaranteed to
+ * be a power of two.
  *
  * @param length Requested character length.
- * @return Capacity value used by the allocation helpers.
+ * @return Capacity in bytes, including space for the null terminator.
  *
- * @note The current implementation returns @p length itself for powers of two,
- * which does not reserve the extra byte for the null terminator. This is tracked
- * in @c docs/issues/01-memory-safety-and-capacity-management.md.
+ * @throws std::overflow_error If the next power of two is not representable.
  */
 constexpr size_t String::findNextCapacity(size_t length)
 {
-    if (length <= 1) return 1;
+    if (length == 0) return 1;
 
-    length--;
+    constexpr auto max { std::numeric_limits<size_t>::max() };
 
-    for (
-        size_t shift { 1 };
-        shift < sizeof(size_t) * 8;
-        length |= length >> shift, shift <<= 1
-    );
+    if (length >= (max / 2 + 1))
+    {
+        throw std::overflow_error { "Next power of 2 is not representable" };
+    }
+
+    length |= length >> 1;
+    length |= length >> 2;
+    length |= length >> 4;
+    length |= length >> 8;
+    length |= length >> 16;
 
     return length + 1;
 }

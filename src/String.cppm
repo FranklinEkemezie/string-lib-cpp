@@ -585,14 +585,19 @@ class String
 
     private:
         /**
-         * @brief Computes the next power-of-two capacity for a requested length.
+         * @brief Computes a capacity that can hold @p length characters and a
+         * terminator.
+         *
+         * The result is the smallest power of two greater than or equal to
+         * <tt>length + 1</tt> for lengths that fit in 32 bits. Larger lengths
+         * still produce a value greater than @p length, but the result is not
+         * guaranteed to be a power of two.
          *
          * @param length Requested character length.
-         * @return Capacity value used by the allocation helpers.
+         * @return Capacity in bytes, including space for the null terminator.
          *
-         * @note The current implementation does not reserve the extra byte for
-         * the null terminator when @p length is a power of two. See the
-         * capacity-accounting issue in @c docs/issues.
+         * @throws std::overflow_error If the next power of two is not
+         * representable.
          */
         constexpr static size_t findNextCapacity(size_t length);
 
