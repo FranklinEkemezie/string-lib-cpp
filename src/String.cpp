@@ -58,8 +58,10 @@ String::String(const char *str)
 {
     checkStrPtr(str);
 
-    resizeAndUpdateLength(std::strlen(str));
-    std::strcpy(data_.get(), str);
+    auto strLen { std::strlen(str) };
+
+    reallocateAndUpdateLength(strLen);
+    std::memcpy(data_.get(), str, strLen);
 }
 
 /**
@@ -71,8 +73,10 @@ String::String(const char *str)
  */
 String::String(const String& src)
 {
-    reallocateAndUpdateLength(src.length_);
-    std::strcpy(data_.get(), src.cStr());
+    auto srcLength { src.length() };
+
+    reallocateAndUpdateLength(srcLength);
+    std::memcpy(data_.get(), src.cStr(), srcLength);
 }
 
 /**
@@ -266,15 +270,18 @@ void String::replace(const String& str)
  *
  * @throws std::bad_alloc If storage allocation fails.
  *
- * @warning Self-append is not supported by the current implementation because
- * reallocation may invalidate @p str's buffer.
+ * @note Self-append is supported because the source bytes are preserved across
+ * reallocation.
  */
 String& String::append(const String& str)
 {
     if (!! str)
     {
-        auto oldLength { resizeAndUpdateLength(length_ + str.length()) };
-        std::strcpy(data_.get() + oldLength, str.cStr());
+
+        auto strLength { str.length() };
+        auto oldLength { resizeAndUpdateLength(length() + strLength) };
+
+        std::memcpy(data_.get() + oldLength, str.cStr(), strLength);
     }
 
     return *this;
@@ -373,15 +380,9 @@ String& String::insert(size_t index, const String& str)
 
         if (oldData)
         {
-
-            // copy first section
-            std::strncpy(data_.get(), oldData.get(), index);
-
-            // copy middle section
-            std::strncpy(data_.get() + index, str.cStr(), strLength);
-
-            // copy last section
-            std::strncpy(data_.get() + index + strLength, oldData.get() + index, oldLength - index);
+            std::memcpy(data_.get(), oldData.get(), index);
+            std::memcpy(data_.get() + index, str.cStr(), strLength);
+            std::memcpy(data_.get() + index + strLength, oldData.get() + index, oldLength - index);
         }
         else
         {
@@ -393,7 +394,7 @@ String& String::insert(size_t index, const String& str)
             );
 
             // copy string in the space
-            std::strncpy(data_.get() + index, str.cStr(), str.length());
+            std::memcpy(data_.get() + index, str.cStr(), str.length());
         }
 
     }
@@ -696,7 +697,7 @@ String String::subString(std::pair<size_t, size_t> range) const
     auto subStr { new char[subStrLength + 1] };
     subStr[subStrLength] = '\0';
 
-    std::strncpy(subStr, cStr() + start, subStrLength);
+    std::memcpy(subStr, cStr() + start, subStrLength);
 
     return String { subStr };
 }

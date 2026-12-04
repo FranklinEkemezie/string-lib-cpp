@@ -259,8 +259,8 @@ class String
          *
          * @throws std::bad_alloc If storage allocation fails.
          *
-         * @warning Appending a string to itself is not supported by the current
-         * implementation because reallocation may invalidate the source buffer.
+         * @note Appending a string to itself is supported; the source bytes are
+         * preserved across reallocation.
          */
         String& append(const String& str);
 
