@@ -19,6 +19,8 @@ and design decisions recorded in [SPECIFICATION.md](docs/SPECIFICATION.md) and
 - Checked character access and half-open range operations.
 - Search, substring, append, insert, remove, and replace operations.
 - Lexicographical ordering through `operator<=>`.
+- Capacity growth that reserves space for the null terminator.
+- In-place C-string assignment when the new content fits.
 - A functional unit-test suite with fork-isolated crash checks.
 - Compile-time checks for header hygiene and const correctness.
 - Doxygen-style API documentation in the public header.
@@ -81,6 +83,10 @@ make clean
 The build separates the library, the sample application, and the test binaries.
 Build outputs live under `build/` and are not mixed with source files.
 
+The current sample inserts a prefix at the beginning of a string to demonstrate
+`insert`. The previous walkthrough and the stress routine remain in
+`app/main.cpp` as commented or callable reference code.
+
 ---
 
 ## Testing
@@ -91,10 +97,14 @@ Run the functional unit suite:
 make test
 ```
 
-Run the same suite under Valgrind Memcheck:
+Run the same suite under Valgrind Memcheck, treating only library-owned leak
+kinds as errors:
 
 ```bash
-VALGRIND="valgrind --leak-check=full --show-leak-kinds=all --error-exitcode=1" make test
+VALGRIND="valgrind --leak-check=full \
+  --show-leak-kinds=definite,indirect,possible \
+  --errors-for-leak-kinds=definite,indirect,possible \
+  --error-exitcode=1" make test
 ```
 
 Run the compile-time interface checks:
@@ -106,12 +116,14 @@ sh tests/compile_checks/run_compile_checks.sh
 ### Current test status
 
 - The functional unit suite passes with the default build.
-- Valgrind Memcheck still reports capacity-accounting defects for strings whose
-  lengths are powers of two. These are tracked in
-  [docs/issues/01-memory-safety-and-capacity-management.md](docs/issues/01-memory-safety-and-capacity-management.md).
+- Valgrind Memcheck reports no invalid reads, invalid writes, or
+  definite/indirect/possible leaks for the unit suite.
 - The stream-output compile check is expected to fail until `operator<<` is
   implemented; see
   [docs/issues/05-api-interface-and-specification-gaps.md](docs/issues/05-api-interface-and-specification-gaps.md).
+- The in-place C-string assignment edge cases are not covered by the current
+  suite and are tracked in
+  [docs/issues/08-assignment-alias-and-empty-regressions.md](docs/issues/08-assignment-alias-and-empty-regressions.md).
 
 The issue index in [docs/issues/README.md](docs/issues/README.md) lists every
 known defect, its affected tests, and its recommended fix order.
@@ -170,6 +182,10 @@ module unit). The filename is retained for future module migration.
 `String()`, `String(const char *)`, copy/move constructors, copy/move
 assignment, `swap`, and `operator=` for C strings.
 
+The `String(char *)` overload takes ownership of a buffer allocated with
+`new[]`. It is intended for internal ownership transfer (as used by
+`subString`) and must not be given a stack buffer or a string literal.
+
 ### Core information
 
 `length()`, `isEmpty()`, and `cStr()`.
@@ -182,7 +198,8 @@ checked `operator[]` overloads for const and mutable access.
 ### Appending and concatenation
 
 `append()` for `String`, `const char *`, and `char`; `String::concat()`;
-`operator+=`; and `operator+`.
+`operator+=`; and `operator+`. Self-append is supported: the source length is
+captured before reallocation.
 
 ### Insertion, removal, and replacement
 
@@ -208,8 +225,11 @@ lexicographical ordering.
 - Index and range violations throw `std::out_of_range`.
 - Null C-string pointers throw `std::invalid_argument`.
 - `first()` and `last()` on an empty string throw `std::logic_error`.
+- A capacity that cannot be represented throws `std::overflow_error`.
 - `insert()` rejects insertion at `length()`; use `append()` or
   `insertOrAppend()`.
+- Copy and C-string assignment provide the strong exception-safety guarantee.
+  Content-modifying operations that allocate provide the basic guarantee.
 - Pointers returned by `cStr()` are invalidated by reallocating or modifying
   operations.
 
@@ -222,18 +242,24 @@ See [SPECIFICATION.md](docs/SPECIFICATION.md) for the complete contract and
 
 The following items are intentionally tracked rather than hidden:
 
-1. Capacity accounting is off by one for power-of-two lengths
-   ([issue 01](docs/issues/01-memory-safety-and-capacity-management.md)).
-2. Self-append through `append(const String&)` can read a freed buffer when
-   reallocation occurs
-   ([issue 02](docs/issues/02-null-pointer-and-lifecycle-edge-cases.md)).
-3. `last()` on an empty string reports `std::out_of_range` with an underflowed
-   index ([issue 03](docs/issues/03-bounds-validation-and-mutation-bugs.md)).
-4. `operator<<` is not implemented yet
+1. In-place C-string assignment dereferences a null buffer for an empty
+   default-constructed or moved-from object, and it uses `memcpy` when the
+   source aliases the destination buffer
+   ([issue 08](docs/issues/08-assignment-alias-and-empty-regressions.md)).
+2. `operator<<` is not implemented yet
    ([issue 05](docs/issues/05-api-interface-and-specification-gaps.md)).
-5. `operator=(const char *)` still allocates a temporary even when existing
-   capacity would suffice
-   ([issue 06](docs/issues/06-performance-and-unnecessary-copying.md)).
+3. The implementation relies on a transitive `<limits>` include
+   ([issue 05](docs/issues/05-api-interface-and-specification-gaps.md)).
+4. The ownership-taking constructor is public and easy to misuse
+   ([issue 07](docs/issues/07-review-follow-up-ownership-and-semantics.md)).
+5. `replace(start, str)` removes a span whose length is taken from the
+   replacement string
+   ([issue 07](docs/issues/07-review-follow-up-ownership-and-semantics.md)).
+6. The inverted-range diagnostic uses `(start, end]` notation instead of
+   `[start, end)` ([issue 07](docs/issues/07-review-follow-up-ownership-and-semantics.md)).
+7. Capacity results above 32 bits are safe but are not guaranteed to be the
+   smallest power of two
+   ([issue 07](docs/issues/07-review-follow-up-ownership-and-semantics.md)).
 
 Features explicitly out of scope include templates in the public interface,
 Unicode grapheme handling, regular expressions, custom allocators, thread-safe
