@@ -107,8 +107,23 @@ String& String::operator=(const String& src)
  */
 String& String::operator=(const char *src)
 {
-    String temp { src };
-    swap(temp);
+
+    checkStrPtr(src);
+
+    auto srcLength { std::strlen(src) };
+
+    if (length() >= srcLength)
+    {
+        std::memcpy(data_.get(), src, srcLength);
+        data_[srcLength] = '\0';
+
+        setLength(srcLength);
+    }
+    else
+    {
+        String temp { src };
+        swap(temp);
+    }
 
     return *this;
 }

@@ -127,6 +127,9 @@ class String
          * @param src Null-terminated character sequence to copy.
          * @return A reference to @c *this.
          *
+         * @note The implementation may reuse the existing buffer when it is
+         * large enough for @p src.
+         *
          * @throws std::invalid_argument If @p src is null.
          * @throws std::bad_alloc If storage allocation fails.
          */
