@@ -20,6 +20,7 @@
 #include <memory>
 #include <optional>
 #include <stdexcept>
+#include <utility>
 
 #pragma once
 
@@ -93,11 +94,10 @@ class String
         /**
          * @brief Destroys the string and releases its owned buffer.
          *
-         * The destructor is virtual so the type can participate in polymorphic
-         * hierarchies even though inheritance is outside the project's core
-         * requirements.
+         * The destructor is non-virtual because inheritance is outside the
+         * project's core requirements and the type is used as a value type.
          */
-        virtual ~String() = default;
+        ~String() = default;
 
         /**
          * @brief Constructs an independent deep copy of @p src.

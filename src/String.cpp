@@ -11,7 +11,6 @@
 #include <compare>
 #include <cstring>
 #include <format>
-#include <utility>
 
 
 #include "String.cppm"
