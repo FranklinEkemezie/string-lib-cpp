@@ -233,12 +233,12 @@ char String::first() const
  *
  * @return Character at index <tt>length() - 1</tt>.
  *
- * @throws std::logic_error If the string is empty. The current implementation
- * reports this through @c std::out_of_range, which derives from
- * @c std::logic_error.
+ * @throws std::logic_error If the string is empty.
  */
 char String::last() const
 {
+    if (isEmpty()) throw std::logic_error { "String is empty" };
+
     return getCharAt(length_ - 1);
 }
 
