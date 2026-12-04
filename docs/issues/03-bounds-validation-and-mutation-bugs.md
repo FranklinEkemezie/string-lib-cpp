@@ -2,66 +2,65 @@
 
 **Labels:** `bug`, `edge-case`  
 **TRS References:** §3.2, §4.3, §4.5, §5.1, §7.1  
-**Status:** Open — partially fixed
+**Status:** Resolved
 
 ---
 
 ## Summary
 
-The `remove`, `insert`, `replace`, range-helper, and range-validation defects
-are fixed. `last()` still underflows on an empty string, and the inverted-range
-diagnostic text describes the wrong relation.
+All substantive findings are fixed. `last()` reports an empty string
+consistently with `first()`, range helpers validate and clamp their inputs, and
+`insert`, `remove`, and `replace` preserve content and length. A minor
+diagnostic-notation detail is tracked separately in
+[issue 07](07-review-follow-up-ownership-and-semantics.md).
 
 ---
 
-## Remaining Findings
+## Fixes Applied
 
-### 1. `String::last()` underflows on an empty string
-- **Location:** `src/String.cpp` (`String::last`)
-- **Details:**
-  - `last()` evaluates `getCharAt(length_ - 1)`. On an empty string this passes
-    `SIZE_MAX` to `checkIndex`.
-  - `checkIndex` throws `std::out_of_range` with the underflowed index. Because
-    `std::out_of_range` derives from `std::logic_error`, the test's
-    `EXPECT_THROW(..., std::logic_error)` passes, but the behaviour and message
-    remain inconsistent with `first()`.
-  - `first()` throws `std::logic_error { "String is empty" }`.
-- **Suggested fix direction (not applied):** check `isEmpty()` in `last()` and
-  throw the same `std::logic_error` as `first()`.
+### 1. `String::last()` on an empty string
+- `last()` now checks `isEmpty()` and throws
+  `std::logic_error { "String is empty" }`, matching `first()`.
+- It no longer passes an underflowed index to `checkIndex`.
 
-### 2. Inverted-range diagnostic describes the wrong relation
-- **Location:** `src/String.cpp` (`String::checkIndexRange`)
-- **Details:**
-  - The message says `"a must be greater than b for range (a, b)"` when
-    `start > end`.
-  - The valid relation is `first <= second` for a half-open range.
+### 2. Inverted-range diagnostic
+- The error message now states the correct relation:
+  ``start`` must be less than or equal to ``end``.
+- The interval notation in the message is still being cleaned up; see
+  [issue 07](07-review-follow-up-ownership-and-semantics.md).
 
----
+### 3. `remove(range)` over-read and `length_` corruption
+- `remove` shifts `[end, length)` down to `start` and sets the new length to
+  `start + (length - end)`.
+- `"abracadabra".remove({3, 7})` produces `"abrabra"` with `length() == 7`.
 
-## Fixed Findings
+### 4. `insert` bounds validation
+- `insert(index, str)` calls `checkIndex(index)` and rejects
+  `index >= length()` with `std::out_of_range`.
+- End insertion is provided by `append` and `insertOrAppend`.
 
-### `remove(range)` over-read and `length_` corruption
-- `remove` now shifts `[end, length)` down to `start` and sets the new length to
-  `start + (length - end)`, so `"abracadabra".remove({3, 7})` produces
-  `"abrabra"` with `length() == 7`.
-
-### `insert` bounds validation
-- `insert(index, str)` now calls `checkIndex(index)` and rejects
-  `index >= length()` with `std::out_of_range`. End insertion is provided by
-  `append` and `insertOrAppend`.
-
-### `replace` composition and empty replacement
-- `replace(range, str)` is now `remove(range).insertOrAppend(range.first, str)`.
-  An empty replacement deletes the range, and an end-of-string replacement
+### 5. `replace` composition and empty replacement
+- `replace(range, str)` is implemented as
+  `remove(range).insertOrAppend(range.first, str)`.
+- An empty replacement deletes the range, and an end-of-string replacement
   appends correctly.
 
-### `getRangeFromStartAndLength` underflow/overflow
-- The helper now validates `start`, computes the end with an overflow guard,
-  and clamps it to `length()`.
+### 6. `getRangeFromStartAndLength` underflow/overflow
+- The helper validates `start`, computes the end with an overflow guard, and
+  clamps it to `length()`.
 
-### `checkIndexRange` inverted ranges
-- `checkIndexRange` now rejects `start > end`, `start >= length()`, and
+### 7. `checkIndexRange` inverted ranges
+- `checkIndexRange` rejects `start > end`, `start >= length()`, and
   `end > length()` with `std::out_of_range`.
+
+---
+
+## Verification
+
+- `make test`: `CoreInfoAndAccessTest`, `InsertRemoveReplaceTest`, and the range
+  cases in `SearchAndSubstringTest` pass.
+- Valgrind Memcheck with `--errors-for-leak-kinds=definite,indirect,possible`:
+  no invalid reads or writes.
 
 ---
 
@@ -71,12 +70,3 @@ diagnostic text describes the wrong relation.
 - `InsertRemoveReplaceTest`: insert, remove, and replace cases
 - `SearchAndSubstringTest`: `ExtractSubstringsValidBoundariesAndClamping`,
   `InvalidRangesThrowInvalidArgument`
-
----
-
-## Learning Goals / Hints
-
-- Use half-open ranges consistently: `[start, end)`.
-- Treat `start == length()` as invalid for operations that require an existing
-  character; use append-specific APIs for end insertion.
-- Keep empty-string diagnostics consistent across `first()` and `last()`.

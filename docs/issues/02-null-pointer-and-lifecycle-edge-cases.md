@@ -2,70 +2,67 @@
 
 **Labels:** `bug`, `memory-safety`, `lifecycle`  
 **TRS References:** §3.2, §4.1, §4.3, §4.4, §4.5, §4.8, §7.2  
-**Status:** Open — partially fixed
+**Status:** Resolved
 
 ---
 
 ## Summary
 
-Null C-string handling, `clear()`, and self-insertion are fixed. Self-append
-through `append(const String&)` still reads the source buffer after a
-reallocation frees it.
+All lifecycle findings are fixed. Null C-string arguments are validated,
+`clear()` preserves a usable buffer, self-insertion copies its source, and
+self-append no longer reads freed memory. Valgrind Memcheck reports no invalid
+reads or writes for the lifecycle and append suites.
 
 ---
 
-## Remaining Finding
+## Fixes Applied
 
-### Self-append still triggers use-after-free
-- **Location:** `src/String.cpp` (`String::append(const String&)`)
-- **Details:**
-  - The implementation calls `resizeAndUpdateLength(length_ + str.length())`
-    and then `std::strcpy(data_.get() + oldLength, str.cStr())`.
-  - When `this == &str` and the new length requires reallocation,
-    `resizeAndUpdateLength` releases the old buffer before `str.cStr()` is read.
-  - The string then copies from freed memory.
-- **Observed Evidence (Valgrind Memcheck):**
-  - `Invalid read of size 1 at strcpy ... String::append(String const&)`
-    when `AppendAndConcatTest::SelfAppendDoesNotUseAfterFree` runs under
-    Valgrind.
-- **Suggested fix direction (not applied):** detect `this == &str` and append a
-  copy of the source, or copy the source bytes before releasing the old buffer.
+### 1. Self-append is safe
+- `append(const String&)` captures `str.length()` before resizing.
+- When `this == &str` and reallocation occurs, `str.cStr()` is evaluated after
+  the reallocation and refers to the same object's new buffer.
+- The source range `[0, oldLength)` and the destination range
+  `[oldLength, oldLength + strLength)` are adjacent and non-overlapping, so the
+  `memcpy` is well-defined.
+- The source length is copied explicitly, so the operation cannot read past the
+  valid content.
 
----
+> **Reviewer comment (preserved):** Use after free does not occur as long as
+> the old memory address is not cached/stored in a variable and accessed later.
+> The current implementation copies the right amount of data from the source
+> string to prevent out-of-bounds access causing SEGFAULT. The Valgrind
+> produces no errors.
 
-## Fixed Findings
-
-### Null `const char*` arguments
-- `checkStrPtr` now validates every public `const char *` entry point and
-  throws `std::invalid_argument` instead of dereferencing a null pointer.
-  Covered entry points include construction, assignment, `append`, and
+### 2. Null `const char *` arguments
+- `checkStrPtr` validates every public `const char *` entry point and throws
+  `std::invalid_argument` instead of dereferencing a null pointer.
+- Covered entry points include construction, assignment, `append`, and
   `search`.
 
-### `clear()` invariant
-- `clear()` now resizes to zero through the allocation helpers, writes the null
-  terminator, and preserves a valid buffer for moved-from objects.
+### 3. `clear()` invariant
+- `clear()` resizes to zero through the allocation helpers and writes the null
+  terminator, preserving a valid buffer for moved-from objects.
 
-### Self-insert use-after-free
+### 4. Self-insert use-after-free
 - `insert(index, str)` detects `this == &str`, copies the source, and delegates
   to the copy-safe path.
 
 ---
 
+## Verification
+
+- `make test`: `AppendAndConcatTest`, `ConstructionLifecycleTest`, and the
+  lifecycle cases in `CoreInfoAndAccessTest` pass.
+- Valgrind Memcheck with `--errors-for-leak-kinds=definite,indirect,possible`:
+  no invalid reads or writes in the self-append path.
+
+---
+
 ## Affected Tests
 
-- `AppendAndConcatTest`: `SelfAppendDoesNotUseAfterFree` (passes functionally,
-  fails under Valgrind)
+- `AppendAndConcatTest`: `SelfAppendDoesNotUseAfterFree`
 - `ConstructionLifecycleTest`: `NullCStringPolicyDoesNotCrashWithUB`,
   `NullCStringAssignmentDoesNotCrashWithUB`,
   `ClearAndReuseOnMovedFromObjectRemainsSafe`
 - `CoreInfoAndAccessTest`: `ClearResetsContentAndNullTerminator`
 - `InsertRemoveReplaceTest`: `SelfInsertDoesNotUseAfterFree`
-
----
-
-## Learning Goals / Hints
-
-- Decide whether self-append is supported. If it is, make the source copy
-  before any operation that can release the buffer.
-- Keep the `nullptr` policy consistent: throw `std::invalid_argument` at every
-  `const char *` entry point.

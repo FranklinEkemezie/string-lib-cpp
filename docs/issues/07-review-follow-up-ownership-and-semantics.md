@@ -2,15 +2,16 @@
 
 **Labels:** `enhancement`, `spec-gap`, `edge-case`  
 **TRS References:** §3.2, §4.1, §4.5, §4.6, §6, §9.4  
-**Status:** Open — new findings from the fix review
+**Status:** Open — follow-up specification gaps
 
 ---
 
 ## Summary
 
-Reviewing the incremental fixes surfaced a few API and specification gaps that
-are not defects in the original issue list. They should be resolved or
-documented before the public interface is considered stable.
+Reviewing the incremental fixes surfaced API and specification gaps that are
+not defects in the original issue list. They should be resolved or documented
+before the public interface is considered stable. Two additional contract
+details from the latest round are included here.
 
 ---
 
@@ -27,14 +28,14 @@ documented before the public interface is considered stable.
 - **Suggested direction:** make the constructor private and grant `subString`
   access (for example through a private tag type), or rename it to make
   ownership transfer explicit.
-- **Related:** the capacity metadata set by this constructor is tracked in
+- **Related:** the capacity metadata set by this constructor is covered in
   [issue 01](01-memory-safety-and-capacity-management.md).
 
 ### 2. `replace(size_t start, const String& str)` uses the replacement length as the removal length
 - **Location:** `src/String.cpp`
 - **Details:**
   - The overload calls `replace(start, str.length(), str)`.
-  - This means the number of characters removed depends on the length of the
+  - The number of characters removed therefore depends on the length of the
     replacement, which is surprising for an overload that does not take an
     explicit length.
   - The sample application and tests currently rely on this behaviour.
@@ -47,7 +48,7 @@ documented before the public interface is considered stable.
   - `search(char)` on an empty string returns `std::nullopt`.
   - `search(const char *)` on an empty string throws `std::out_of_range`
     because it routes through the range helper.
-  - Both behaviours are now documented, but the inconsistency is easy to miss.
+  - Both behaviours are documented, but the inconsistency is easy to miss.
 - **Suggested direction:** either make both overloads return `std::nullopt` for
   an empty haystack or make both throw; document the chosen rule in
   [SPECIFICATION.md](../SPECIFICATION.md).
@@ -56,10 +57,31 @@ documented before the public interface is considered stable.
 - **Location:** `src/String.cpp`
 - **Details:**
   - `insertOrAppend(pos, str)` appends when `pos >= length()`.
-  - This is convenient, but it means a caller that accidentally passes a very
-    large position gets a silent append rather than a bounds error.
+  - A caller that accidentally passes a very large position gets a silent
+    append rather than a bounds error.
 - **Suggested direction:** keep the convenience but document it as an explicit
   append-at-or-past-end operation, or add a checked variant.
+
+### 5. Inverted-range diagnostic uses the wrong interval notation
+- **Location:** `src/String.cpp` (`String::checkIndexRange`)
+- **Details:**
+  - The message now states the correct relation (`start <= end`), but writes
+    the interval as `(start, end]`.
+  - The library uses the half-open interval `[start, end)`.
+- **Suggested direction:** change the notation to `[start, end)` so the
+  diagnostic matches the documented range convention.
+
+### 6. `findNextCapacity` is not a power of two above 32 bits
+- **Location:** `src/String.cpp` (`String::findNextCapacity`)
+- **Details:**
+  - The bit-propagation sequence stops at `length >> 16`, which is sufficient
+    to fill a 32-bit value but not a 64-bit value.
+  - For lengths at or above `2^32`, the result is still greater than
+    `length + 1`, so allocation remains safe, but it is not the smallest power
+    of two as the helper's documentation states.
+- **Suggested direction:** continue the propagation through `length >> 32` (and
+  any remaining word size), or document the result as "at least `length + 1`"
+  rather than "next power of two".
 
 ---
 

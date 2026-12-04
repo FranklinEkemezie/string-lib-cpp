@@ -15,12 +15,9 @@ by running the test suite, compile-time checks, and Valgrind Memcheck.
 
 | # | GitHub | File | Category | Priority | Primary Tests Affected |
 |---|--------|------|----------|----------|------------------------|
-| 1 | [#1](https://github.com/FranklinEkemezie/string-lib-cpp/issues/1) | [01-memory-safety-and-capacity-management.md](01-memory-safety-and-capacity-management.md) | `bug`, `memory-safety` | Critical | `ConstructionLifecycleTest`, `AppendAndConcatTest`, `MemorySafetyAndStressTest`, Valgrind |
-| 2 | [#2](https://github.com/FranklinEkemezie/string-lib-cpp/issues/2) | [02-null-pointer-and-lifecycle-edge-cases.md](02-null-pointer-and-lifecycle-edge-cases.md) | `bug`, `memory-safety`, `lifecycle` | Critical | `AppendAndConcatTest`, lifecycle cases |
-| 3 | [#3](https://github.com/FranklinEkemezie/string-lib-cpp/issues/3) | [03-bounds-validation-and-mutation-bugs.md](03-bounds-validation-and-mutation-bugs.md) | `bug`, `edge-case` | High | `CoreInfoAndAccessTest` |
 | 5 | [#5](https://github.com/FranklinEkemezie/string-lib-cpp/issues/5) | [05-api-interface-and-specification-gaps.md](05-api-interface-and-specification-gaps.md) | `enhancement`, `spec-gap` | Medium | `tests/compile_checks/stream_output_check.cpp` |
-| 6 | [#6](https://github.com/FranklinEkemezie/string-lib-cpp/issues/6) | [06-performance-and-unnecessary-copying.md](06-performance-and-unnecessary-copying.md) | `performance` | Low | `MemorySafetyAndStressTest` |
 | 7 | [#7](https://github.com/FranklinEkemezie/string-lib-cpp/issues/7) | [07-review-follow-up-ownership-and-semantics.md](07-review-follow-up-ownership-and-semantics.md) | `enhancement`, `spec-gap`, `edge-case` | Medium | API review |
+| 8 | [#8](https://github.com/FranklinEkemezie/string-lib-cpp/issues/8) | [08-assignment-alias-and-empty-regressions.md](08-assignment-alias-and-empty-regressions.md) | `bug`, `memory-safety`, `edge-case` | Critical | Not covered by the current suite; ASan/UBSan reproduction |
 
 ---
 
@@ -28,35 +25,45 @@ by running the test suite, compile-time checks, and Valgrind Memcheck.
 
 | # | GitHub | File | Resolution |
 |---|--------|------|------------|
+| 1 | [#1](https://github.com/FranklinEkemezie/string-lib-cpp/issues/1) | [01-memory-safety-and-capacity-management.md](01-memory-safety-and-capacity-management.md) | Capacity reserves the terminator; ownership constructor records full capacity; reallocation helpers return `unique_ptr`. |
+| 2 | [#2](https://github.com/FranklinEkemezie/string-lib-cpp/issues/2) | [02-null-pointer-and-lifecycle-edge-cases.md](02-null-pointer-and-lifecycle-edge-cases.md) | Null inputs validated; `clear()` preserves storage; self-insert and self-append are safe. |
+| 3 | [#3](https://github.com/FranklinEkemezie/string-lib-cpp/issues/3) | [03-bounds-validation-and-mutation-bugs.md](03-bounds-validation-and-mutation-bugs.md) | `last()` reports empty strings consistently; ranges and mutation operations are validated. |
 | 4 | [#4](https://github.com/FranklinEkemezie/string-lib-cpp/issues/4) | [04-search-logic-and-boundary-bugs.md](04-search-logic-and-boundary-bugs.md) | Misses return `std::nullopt`; partial matches are bounded; range upper bound is enforced. |
+| 6 | [#6](https://github.com/FranklinEkemezie/string-lib-cpp/issues/6) | [06-performance-and-unnecessary-copying.md](06-performance-and-unnecessary-copying.md) | Allocation and copy reductions applied, including in-place C-string assignment. |
 
 ---
 
 ## Recommended Fix Order
 
-1. **Capacity accounting** ([#1](01-memory-safety-and-capacity-management.md)) —
-   fixes the Valgrind invalid writes that affect every other growth path.
-2. **Self-append alias safety** ([#2](02-null-pointer-and-lifecycle-edge-cases.md)) —
-   removes the remaining use-after-free.
-3. **Empty-string diagnostics** ([#3](03-bounds-validation-and-mutation-bugs.md)) —
-   align `last()` with `first()` and correct the inverted-range message.
-4. **API and specification cleanup**
-   ([#5](05-api-interface-and-specification-gaps.md),
-   [#7](07-review-follow-up-ownership-and-semantics.md)) — stream output,
-   ownership constructor, `replace` overload, and direct includes.
-5. **Remaining performance work**
-   ([#6](06-performance-and-unnecessary-copying.md)) — the in-place C-string
-   assignment optimization.
+1. **In-place assignment regressions**
+   ([#8](08-assignment-alias-and-empty-regressions.md)) — fix the null-buffer
+   and overlapping-source cases before relying on the fast path.
+2. **API and header cleanup** ([#5](05-api-interface-and-specification-gaps.md))
+   — implement `operator<<` when ready and add the direct `<limits>` include.
+3. **Specification follow-up**
+   ([#7](07-review-follow-up-ownership-and-semantics.md)) — ownership
+   constructor visibility, `replace` and search semantics, `insertOrAppend`
+   documentation, interval notation, and large-length capacity semantics.
 
 ---
 
 ## Workflow Tip
 
 1. Pick one issue file above and read the TRS sections it references.
-2. Run the corresponding test binary (or `make test` and
-   `VALGRIND="valgrind --leak-check=full --error-exitcode=1" make test`) to
-   observe the failing checks.
-3. Implement the fix in `src/String.cppm` / `src/String.cpp`.
-4. Re-run tests, compile checks, and Valgrind until all assertions and memory
+2. Run the corresponding test binary (or `make test`) to observe the failing
+   checks.
+3. Run the suite under Valgrind with the library-relevant leak kinds:
+
+   ```bash
+   VALGRIND="valgrind --leak-check=full \
+     --show-leak-kinds=definite,indirect,possible \
+     --errors-for-leak-kinds=definite,indirect,possible \
+     --error-exitcode=1" make test
+   ```
+
+   Use `--show-leak-kinds=all` only when you also want the test harness's
+   still-reachable static registrations.
+4. Implement the fix in `src/String.cppm` / `src/String.cpp`.
+5. Re-run tests, compile checks, and Valgrind until all assertions and memory
    checks pass.
-5. Update the issue file and the GitHub issue together.
+6. Update the issue file and the GitHub issue together.
