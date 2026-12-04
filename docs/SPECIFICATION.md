@@ -33,6 +33,7 @@ The following features are explicitly out of scope, in line with TRS §12:
 | Copy construction | Deep-copies the source; both objects are independent. |
 | Move construction | Transfers the buffer; the source becomes valid and empty. |
 | Copy assignment | Copy-and-swap; the previous contents are released. |
+| C-string assignment | Copies the source; reuses the existing buffer when it is large enough, otherwise copy-and-swap. |
 | Move assignment | Releases the previous contents and takes the source buffer. |
 | Destruction | Releases the owned buffer with `delete[]`. |
 
@@ -41,7 +42,8 @@ by assignment, `append`, or any other mutating operation.
 
 The `String(char *str)` constructor is an ownership-taking constructor used
 internally by `subString`. Callers must pass a buffer allocated with `new[]` and
-must not free it afterwards.
+must not free it afterwards. The constructor records the buffer capacity as
+`strlen(str) + 1`.
 
 ---
 
@@ -52,16 +54,18 @@ For every valid `String` object:
 1. `length_` is the number of meaningful characters, excluding the null
    terminator.
 2. If `data_` is non-null, `data_[length_] == '\0'`.
-3. `capacity_` describes the number of bytes owned by `data_`.
+3. `capacity_` describes the number of bytes owned by `data_`. It includes room
+   for the terminator.
 4. `length_ < capacity_` whenever `data_` is non-null.
 5. An empty default-constructed object has `data_ == nullptr`,
    `length_ == 0`, and `capacity_ == 0`.
 
-> **Current implementation note:** invariant 4 is not upheld for some
-> power-of-two lengths because `findNextCapacity` does not reserve the extra
-> byte for the terminator. This is tracked in
-> [issue 01](issues/01-memory-safety-and-capacity-management.md) and is a
-> known implementation gap, not part of the intended contract.
+Capacity growth always allocates at least `length + 1` bytes. For requested
+lengths below `2^32`, `findNextCapacity` returns the smallest power of two that
+can hold the content and its terminator. For larger lengths the returned
+capacity is still greater than `length`, so the invariant is preserved, but it
+is not guaranteed to be the smallest power of two; see
+[issue 07](issues/07-review-follow-up-ownership-and-semantics.md).
 
 ---
 
@@ -99,9 +103,12 @@ therefore produces an empty range `[start, start)`.
 | Range end `> length()` | `std::out_of_range` |
 | `first()` or `last()` on an empty string | `std::logic_error` |
 | Allocation failure | `std::bad_alloc` |
+| Capacity request that cannot be represented | `std::overflow_error` |
 
 `std::out_of_range` derives from `std::logic_error`, so code that catches
 `std::logic_error` for empty-string access remains correct.
+`std::overflow_error` derives from `std::runtime_error` and is raised only when
+the next capacity would exceed `SIZE_MAX`.
 
 ### Null C-string policy
 
@@ -129,6 +136,7 @@ pointer.
 | Operation | Guarantee |
 |-----------|-----------|
 | Copy assignment | Strong (copy-and-swap). |
+| C-string assignment | Strong: in-place copies cannot throw, and the growth path uses copy-and-swap. |
 | Move assignment | `noexcept`; cannot throw. |
 | `append` / `insert` / `replace` | Basic: the object remains valid, but a failed allocation may leave its contents unspecified. |
 | `subString` | Strong for the source; returns a new object or throws. |
@@ -137,6 +145,9 @@ pointer.
 
 Allocation is committed only after `new char[]` succeeds, so a failed
 allocation does not leave dangling pointers or mismatched length/capacity state.
+The reallocation helpers return the previous buffer through a
+`std::unique_ptr<char[]>`, which releases it automatically and removes the
+possibility of a manual `delete[]` leak.
 
 ---
 
@@ -167,12 +178,35 @@ The following decisions refine the original TRS and are reflected in the tests:
 4. Empty-string search and out-of-range search positions throw
    `std::out_of_range`; callers should check `isEmpty()` first when a defined
    "not found" result is desired.
-5. Stream output (`operator<<`) is deferred until the project reaches the
+5. Capacity growth reserves the byte for the null terminator, so the allocation
+   always has room for `data_[length_]`.
+6. `operator=(const char *)` reuses the existing buffer when it is large enough
+   for the source, and otherwise falls back to copy-and-swap.
+7. The destructor is non-virtual because `String` is a value type and
+   inheritance is out of scope.
+8. Stream output (`operator<<`) is deferred until the project reaches the
    relevant I/O material. It remains a tracked specification gap.
 
 ---
 
-## 10. Related Documents
+## 10. Known Gaps
+
+These items are outside the contract above or are still being addressed:
+
+| Area | Status | Reference |
+|------|--------|-----------|
+| Stream output (`operator<<`) | Deferred | [issue 05](issues/05-api-interface-and-specification-gaps.md) |
+| Direct `<limits>` include | Open | [issue 05](issues/05-api-interface-and-specification-gaps.md) |
+| Ownership-taking constructor visibility | Open specification gap | [issue 07](issues/07-review-follow-up-ownership-and-semantics.md) |
+| `replace(start, str)` removal length | Open specification gap | [issue 07](issues/07-review-follow-up-ownership-and-semantics.md) |
+| Empty-search overload consistency | Open specification gap | [issue 07](issues/07-review-follow-up-ownership-and-semantics.md) |
+| Inverted-range interval notation | Open specification gap | [issue 07](issues/07-review-follow-up-ownership-and-semantics.md) |
+| Capacity semantics above 32 bits | Open specification gap | [issue 07](issues/07-review-follow-up-ownership-and-semantics.md) |
+| In-place C-string assignment edge cases | Open bug | [issue 08](issues/08-assignment-alias-and-empty-regressions.md) |
+
+---
+
+## 11. Related Documents
 
 - [Technical Requirements Specification](TRS.md)
 - [Design and Engineering Notes](DESIGN.md)
