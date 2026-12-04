@@ -73,6 +73,8 @@ class String
          *
          * @param str Null-terminated buffer allocated with @c new[].
          *
+         * @note The stored capacity is <tt>std::strlen(str) + 1</tt> bytes.
+         *
          * @throws std::invalid_argument If @p str is null.
          *
          * @warning This constructor is intended for internal ownership transfer

@@ -29,6 +29,8 @@ String::String()
  * @param str Null-terminated buffer allocated with @c new[]; ownership is
  * transferred to the new string.
  *
+ * @note The stored capacity is <tt>std::strlen(str) + 1</tt> bytes.
+ *
  * @throws std::invalid_argument If @p str is null.
  *
  * @warning The caller must not free or reuse @p str after this call.
@@ -100,6 +102,8 @@ String& String::operator=(const String& src)
  *
  * @param src Null-terminated character sequence to copy.
  * @return A reference to @c *this.
+ *
+ * @note The existing buffer is reused when it is large enough for @p src.
  *
  * @throws std::invalid_argument If @p src is null.
  * @throws std::bad_alloc If storage allocation fails.
@@ -933,10 +937,11 @@ size_t String::setLength(size_t length)
  * occurred.
  *
  * @param newLength Required character length.
- * @return Previously owned buffer when reallocation occurred, otherwise
- * @c nullptr.
+ * @return A unique pointer to the previously owned buffer when reallocation
+ * occurred, otherwise an empty pointer.
  *
  * @throws std::bad_alloc If allocation fails.
+ * @throws std::overflow_error If the required capacity is not representable.
  */
 std::unique_ptr<char[]> String::reallocate(size_t newLength)
 {
@@ -962,12 +967,11 @@ std::unique_ptr<char[]> String::reallocate(size_t newLength)
  * @brief Reallocates storage and updates the stored length.
  *
  * @param newLength New character length.
- * @return Previously owned buffer when reallocation occurred, otherwise
- * @c nullptr.
+ * @return A unique pointer to the previously owned buffer when reallocation
+ * occurred, otherwise an empty pointer.
  *
  * @throws std::bad_alloc If allocation fails.
- *
- * @warning The caller must release the returned buffer when it is non-null.
+ * @throws std::overflow_error If the required capacity is not representable.
  */
 std::unique_ptr<char[]> String::reallocateAndUpdateLength(size_t newLength)
 {
@@ -984,6 +988,7 @@ std::unique_ptr<char[]> String::reallocateAndUpdateLength(size_t newLength)
  * @return A reference to @c *this.
  *
  * @throws std::bad_alloc If allocation fails.
+ * @throws std::overflow_error If the required capacity is not representable.
  */
 String& String::resize(size_t newLength)
 {
@@ -1003,6 +1008,7 @@ String& String::resize(size_t newLength)
  * @return The previous length.
  *
  * @throws std::bad_alloc If allocation fails.
+ * @throws std::overflow_error If the required capacity is not representable.
  */
 size_t String::resizeAndUpdateLength(size_t newLength)
 {
