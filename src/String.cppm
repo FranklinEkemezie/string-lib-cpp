@@ -667,29 +667,31 @@ class String
          *
          * The function allocates a new buffer when the requested capacity is
          * larger than the current one, writes a null terminator at
-         * @p newLength, and returns the previous buffer (if any).
+         * @p newLength, and returns the previous buffer (if any). The returned
+         * pointer owns the old buffer, so it is released automatically.
          *
          * @param newLength Required character length.
-         * @return Previously owned buffer when reallocation occurred, otherwise
-         * @c nullptr.
+         * @return A unique pointer to the previously owned buffer when
+         * reallocation occurred, otherwise an empty pointer.
          *
          * @throws std::bad_alloc If allocation fails.
+         * @throws std::overflow_error If the required capacity is not
+         * representable.
          */
-        char *reallocate(size_t newLength);
+        std::unique_ptr<char[]> reallocate(size_t newLength);
 
         /**
          * @brief Reallocates storage and updates the stored length.
          *
          * @param newLength New character length.
-         * @return Previously owned buffer when reallocation occurred, otherwise
-         * @c nullptr.
+         * @return A unique pointer to the previously owned buffer when
+         * reallocation occurred, otherwise an empty pointer.
          *
          * @throws std::bad_alloc If allocation fails.
-         *
-         * @warning The caller must release the returned buffer when it is
-         * non-null.
+         * @throws std::overflow_error If the required capacity is not
+         * representable.
          */
-        char *reallocateAndUpdateLength(size_t newLength);
+        std::unique_ptr<char[]> reallocateAndUpdateLength(size_t newLength);
 
         /**
          * @brief Resizes storage, preserving existing content.

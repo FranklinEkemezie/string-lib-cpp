@@ -375,15 +375,13 @@ String& String::insert(size_t index, const String& str)
         {
 
             // copy first section
-            std::strncpy(data_.get(), oldData, index);
+            std::strncpy(data_.get(), oldData.get(), index);
 
             // copy middle section
             std::strncpy(data_.get() + index, str.cStr(), strLength);
 
             // copy last section
-            std::strncpy(data_.get() + index + strLength, oldData + index, oldLength - index);
-
-            delete[] oldData;
+            std::strncpy(data_.get() + index + strLength, oldData.get() + index, oldLength - index);
         }
         else
         {
@@ -925,7 +923,7 @@ size_t String::setLength(size_t length)
  *
  * @throws std::bad_alloc If allocation fails.
  */
-char *String::reallocate(size_t newLength)
+std::unique_ptr<char[]> String::reallocate(size_t newLength)
 {
     char *oldData { nullptr };
     auto newCapacity { findNextCapacity(newLength) };
@@ -942,7 +940,7 @@ char *String::reallocate(size_t newLength)
 
     data_[newLength] = '\0';
 
-    return oldData;
+    return std::unique_ptr<char[]> { oldData };
 }
 
 /**
@@ -956,7 +954,7 @@ char *String::reallocate(size_t newLength)
  *
  * @warning The caller must release the returned buffer when it is non-null.
  */
-char *String::reallocateAndUpdateLength(size_t newLength)
+std::unique_ptr<char[]> String::reallocateAndUpdateLength(size_t newLength)
 {
     auto oldData { reallocate(newLength) };
     setLength(newLength);
@@ -975,12 +973,10 @@ char *String::reallocateAndUpdateLength(size_t newLength)
 String& String::resize(size_t newLength)
 {
     auto oldData { reallocate(newLength) };
-    if (oldData != nullptr && length() != 0)
+    if (oldData.get() != nullptr && length() != 0)
     {
-        std::strcpy(data_.get(), oldData);
+        std::memcpy(data_.get(), oldData.get(), length());
     }
-
-    delete[] oldData;
 
     return *this;
 }
