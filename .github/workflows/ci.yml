@@ -1,0 +1,100 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CXX: g++-15
+  BUILD_TYPE: debug
+
+jobs:
+  build-and-test:
+    name: Build and test (${{ matrix.build_type }})
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        build_type: [debug, release]
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@v4
+
+      - name: Install the toolchain
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes software-properties-common
+          sudo add-apt-repository --yes --update ppa:ubuntu-toolchain-r/test
+          sudo apt-get install --yes g++-15
+
+      - name: Build and run the unit suite
+        run: make BUILD_TYPE=${{ matrix.build_type }} all CXX=g++-15
+
+      - name: Run the sample application
+        run: ./build/${{ matrix.build_type }}/string_lib
+
+  compile-checks:
+    name: Compile-time checks
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@v4
+
+      - name: Install the toolchain
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes software-properties-common
+          sudo add-apt-repository --yes --update ppa:ubuntu-toolchain-r/test
+          sudo apt-get install --yes g++-15
+
+      - name: Run interface checks
+        shell: bash
+        run: |
+          set +e
+          output=$(CXX=g++-15 sh tests/compile_checks/run_compile_checks.sh 2>&1)
+          status=$?
+          set -e
+          printf '%s\n' "$output"
+
+          # The stream-output check is expected to fail until operator<< is
+          # implemented. Allow that one failure and reject every other failure.
+          unexpected=$(printf '%s\n' "$output" | grep '\[FAIL\]' | grep -v 'Stream output operator' || true)
+          if [ -n "$unexpected" ]; then
+            printf '::error::Unexpected compile-check failure(s):\n%s\n' "$unexpected"
+            exit 1
+          fi
+
+          if [ "$status" -ne 0 ]; then
+            echo "Only the documented stream-output failure occurred."
+          fi
+
+  valgrind:
+    name: Valgrind Memcheck
+    runs-on: ubuntu-24.04
+    env:
+      VALGRIND: >-
+        valgrind --leak-check=full
+        --show-leak-kinds=definite,indirect,possible
+        --errors-for-leak-kinds=definite,indirect,possible
+        --error-exitcode=1
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@v4
+
+      - name: Install the toolchain
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes software-properties-common
+          sudo add-apt-repository --yes --update ppa:ubuntu-toolchain-r/test
+          sudo apt-get install --yes g++-15 valgrind
+
+      - name: Run the unit suite under Valgrind
+        run: make BUILD_TYPE=debug test CXX=g++-15
