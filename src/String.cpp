@@ -10,6 +10,7 @@
 
 #include <compare>
 #include <cstring>
+#include <limits>
 #include <format>
 
 
