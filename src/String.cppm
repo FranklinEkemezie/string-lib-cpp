@@ -404,6 +404,17 @@ class String
 
         // Searching and Substrings
 
+        /**
+         * @brief Searches for @p c starting at @p start.
+         *
+         * @param start First index to search.
+         * @param c Character to find.
+         * @return Index of the first occurrence at or after @p start, or
+         * @c std::nullopt if absent.
+         *
+         * @throws std::out_of_range If @p start is not less than
+         * @ref length().
+         */
         std::optional<size_t> search(size_t start, char c) const;
 
         /**
@@ -411,6 +422,8 @@ class String
          *
          * @param c Character to find.
          * @return Index of the first occurrence, or @c std::nullopt if absent.
+         *
+         * @throws std::out_of_range If the string is empty.
          */
         std::optional<size_t> search(char c) const;
 
@@ -597,9 +610,8 @@ class String
          * terminator.
          *
          * The result is the smallest power of two greater than or equal to
-         * <tt>length + 1</tt> for lengths that fit in 32 bits. Larger lengths
-         * still produce a value greater than @p length, but the result is not
-         * guaranteed to be a power of two.
+         * The result is the smallest power of two greater than or equal to
+         * <tt>length + 1</tt> for every representable length.
          *
          * @param length Requested character length.
          * @return Capacity in bytes, including space for the null terminator.
