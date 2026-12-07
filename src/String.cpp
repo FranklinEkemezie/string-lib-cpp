@@ -539,6 +539,18 @@ String& String::replace(size_t start, const String& str)
     return replace(start, str.length(), str);
 }
 
+std::optional<size_t> String::search(size_t start, char c) const
+{
+    checkIndex(start);
+
+    const auto str { cStr() };
+    const auto result { std::strchr(cStr() + start, c) };
+
+    if (! result) return std::nullopt;
+
+    return static_cast<size_t>(result - str);
+}
+
 /**
  * @brief Searches for the first occurrence of @p c.
  *
@@ -547,12 +559,7 @@ String& String::replace(size_t start, const String& str)
  */
 std::optional<size_t> String::search(char c) const
 {
-    const auto str { cStr() };
-    const auto result { std::strchr(cStr(), c) };
-
-    if (! result) return std::nullopt;
-
-    return static_cast<size_t>(result - str);
+    return search(0, c);
 }
 
 /**

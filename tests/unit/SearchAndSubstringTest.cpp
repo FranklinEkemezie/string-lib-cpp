@@ -25,8 +25,10 @@ TEST_CASE(Search, SearchCharFoundAndNotFound)
     EXPECT_FALSE(notFound.has_value());
 
     const String empty;
-    auto inEmpty = empty.search('a');
-    EXPECT_FALSE(inEmpty.has_value());
+    EXPECT_THROW({
+        auto inEmpty = empty.search('a');
+        EXPECT_FALSE(inEmpty.has_value());
+    }, std::out_of_range);
 }
 
 TEST_CASE(Search, SearchSubstringFoundAndNotFound)

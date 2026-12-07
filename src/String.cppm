@@ -404,6 +404,8 @@ class String
 
         // Searching and Substrings
 
+        std::optional<size_t> search(size_t start, char c) const;
+
         /**
          * @brief Searches for the first occurrence of @p c.
          *
