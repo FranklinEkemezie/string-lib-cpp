@@ -1,5 +1,7 @@
 # string-lib-cpp
 
+[![CI](https://github.com/FranklinEkemezie/string-lib-cpp/actions/workflows/ci.yml/badge.svg)](https://github.com/FranklinEkemezie/string-lib-cpp/actions/workflows/ci.yml)
+
 A from-scratch, C++23 string library that owns and manages its own dynamically
 allocated character storage. It is intentionally implemented without wrapping
 `std::string`, making it a compact study in RAII, copy/move semantics, bounds
@@ -20,10 +22,10 @@ and design decisions recorded in [SPECIFICATION.md](docs/SPECIFICATION.md) and
 - Search, substring, append, insert, remove, and replace operations.
 - Lexicographical ordering through `operator<=>`.
 - Capacity growth that reserves space for the null terminator.
-- In-place C-string assignment when the new content fits.
 - A functional unit-test suite with fork-isolated crash checks.
 - Compile-time checks for header hygiene and const correctness.
 - Doxygen-style API documentation in the public header.
+- GitHub Actions CI for builds, tests, compile checks, and Valgrind.
 
 ---
 
@@ -31,7 +33,7 @@ and design decisions recorded in [SPECIFICATION.md](docs/SPECIFICATION.md) and
 
 | Tool | Version / notes |
 |------|-----------------|
-| C++ compiler | C++23-capable `g++` (14+) or `clang++` |
+| C++ compiler | `g++` 15+ (GCC 14 cannot format `std::pair` in `std::format`) |
 | Build tool | GNU `make` |
 | Memory diagnostics | `valgrind` (optional, recommended) |
 
@@ -48,7 +50,7 @@ string-lib/
 │   ├── String.cppm          # Public String interface (Doxygen-documented)
 │   └── String.cpp           # Implementation
 ├── app/
-│   └── main.cpp             # Sample program and stress demonstrations
+│   └── main.cpp             # Feature tour and usage examples
 ├── tests/
 │   ├── TestHarness.hpp      # Lightweight C++23 test runner
 │   ├── unit/                # Functional, lifecycle, bounds, and memory tests
@@ -58,6 +60,8 @@ string-lib/
 │   ├── SPECIFICATION.md     # Public contract and approved clarifications
 │   ├── DESIGN.md            # Ownership, invariants, and engineering notes
 │   └── issues/              # Offline mirror of tracked issues
+├── .github/workflows/
+│   └── ci.yml               # GitHub Actions build, test, and Valgrind jobs
 ├── Makefile                 # Build configuration
 └── run_tests.sh             # Test runner (supports VALGRIND)
 ```
@@ -83,9 +87,9 @@ make clean
 The build separates the library, the sample application, and the test binaries.
 Build outputs live under `build/` and are not mixed with source files.
 
-The current sample inserts a prefix at the beginning of a string to demonstrate
-`insert`. The previous walkthrough and the stress routine remain in
-`app/main.cpp` as commented or callable reference code.
+`app/main.cpp` is a feature tour that demonstrates construction, access,
+mutation, concatenation, insertion, removal, replacement, search, substrings,
+comparison, value semantics, swapping, and error handling.
 
 ---
 
@@ -113,6 +117,20 @@ Run the compile-time interface checks:
 sh tests/compile_checks/run_compile_checks.sh
 ```
 
+### Continuous integration
+
+The workflow in [`.github/workflows/ci.yml`](.github/workflows/ci.yml) runs on
+pushes to `main` and on pull requests. It uses Ubuntu 24.04 with `g++-15`
+(installed from the `ubuntu-toolchain-r/test` PPA) and performs:
+
+- debug and release builds;
+- the full unit suite in both configurations;
+- the sample program;
+- the compile-time interface checks, allowing only the documented
+  `operator<<` failure;
+- the unit suite under Valgrind Memcheck with
+  `--errors-for-leak-kinds=definite,indirect,possible`.
+
 ### Current test status
 
 - The functional unit suite passes with the default build.
@@ -121,9 +139,9 @@ sh tests/compile_checks/run_compile_checks.sh
 - The stream-output compile check is expected to fail until `operator<<` is
   implemented; see
   [docs/issues/05-api-interface-and-specification-gaps.md](docs/issues/05-api-interface-and-specification-gaps.md).
-- The in-place C-string assignment edge cases are not covered by the current
-  suite and are tracked in
-  [docs/issues/08-assignment-alias-and-empty-regressions.md](docs/issues/08-assignment-alias-and-empty-regressions.md).
+- The in-place C-string assignment guard is currently inverted, so the reuse
+  branch is unreachable; this is tracked in
+  [docs/issues/09-assignment-guard-unreachable.md](docs/issues/09-assignment-guard-unreachable.md).
 
 The issue index in [docs/issues/README.md](docs/issues/README.md) lists every
 known defect, its affected tests, and its recommended fix order.
@@ -182,9 +200,9 @@ module unit). The filename is retained for future module migration.
 `String()`, `String(const char *)`, copy/move constructors, copy/move
 assignment, `swap`, and `operator=` for C strings.
 
-The `String(char *)` overload takes ownership of a buffer allocated with
-`new[]`. It is intended for internal ownership transfer (as used by
-`subString`) and must not be given a stack buffer or a string literal.
+The `String(char *)` overload is a private ownership-taking constructor used
+internally by `subString`. Ordinary client code uses `String(const char *)`,
+which copies its input.
 
 ### Core information
 
@@ -209,7 +227,7 @@ captured before reallocation.
 ### Searching and substrings
 
 `search()` for characters, C strings, and `String` objects, with optional
-range/start/length overloads; `subString()` with range or start + length.
+start, range, and length overloads; `subString()` with range or start + length.
 
 ### Comparison
 
@@ -223,11 +241,16 @@ lexicographical ordering.
 - Ranges are **half-open**: `[first, second)`.
 - `first` must be less than `length()`; `second` must not exceed `length()`.
 - Index and range violations throw `std::out_of_range`.
+- All search overloads throw `std::out_of_range` for an empty haystack or a
+  start index at or beyond `length()`.
 - Null C-string pointers throw `std::invalid_argument`.
 - `first()` and `last()` on an empty string throw `std::logic_error`.
 - A capacity that cannot be represented throws `std::overflow_error`.
 - `insert()` rejects insertion at `length()`; use `append()` or
-  `insertOrAppend()`.
+  `insertOrAppend()`. The append-at-or-past-end behaviour of `insertOrAppend()`
+  is intentional.
+- `replace(start, str)` removes up to `str.length()` characters; use
+  `replace(start, length, str)` to choose the removed span explicitly.
 - Copy and C-string assignment provide the strong exception-safety guarantee.
   Content-modifying operations that allocate provide the basic guarantee.
 - Pointers returned by `cStr()` are invalidated by reallocating or modifying
@@ -242,24 +265,11 @@ See [SPECIFICATION.md](docs/SPECIFICATION.md) for the complete contract and
 
 The following items are intentionally tracked rather than hidden:
 
-1. In-place C-string assignment dereferences a null buffer for an empty
-   default-constructed or moved-from object, and it uses `memcpy` when the
-   source aliases the destination buffer
-   ([issue 08](docs/issues/08-assignment-alias-and-empty-regressions.md)).
-2. `operator<<` is not implemented yet
+1. `operator<<` is not implemented yet
    ([issue 05](docs/issues/05-api-interface-and-specification-gaps.md)).
-3. The implementation relies on a transitive `<limits>` include
-   ([issue 05](docs/issues/05-api-interface-and-specification-gaps.md)).
-4. The ownership-taking constructor is public and easy to misuse
-   ([issue 07](docs/issues/07-review-follow-up-ownership-and-semantics.md)).
-5. `replace(start, str)` removes a span whose length is taken from the
-   replacement string
-   ([issue 07](docs/issues/07-review-follow-up-ownership-and-semantics.md)).
-6. The inverted-range diagnostic uses `(start, end]` notation instead of
-   `[start, end)` ([issue 07](docs/issues/07-review-follow-up-ownership-and-semantics.md)).
-7. Capacity results above 32 bits are safe but are not guaranteed to be the
-   smallest power of two
-   ([issue 07](docs/issues/07-review-follow-up-ownership-and-semantics.md)).
+2. The in-place C-string assignment guard tests `! data_`, so the reuse branch
+   is unreachable and every assignment uses copy-and-swap
+   ([issue 09](docs/issues/09-assignment-guard-unreachable.md)).
 
 Features explicitly out of scope include templates in the public interface,
 Unicode grapheme handling, regular expressions, custom allocators, thread-safe

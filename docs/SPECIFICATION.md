@@ -40,10 +40,10 @@ The following features are explicitly out of scope, in line with TRS §12:
 A moved-from object is valid, empty, and safely destructible. It may be reused
 by assignment, `append`, or any other mutating operation.
 
-The `String(char *str)` constructor is an ownership-taking constructor used
-internally by `subString`. Callers must pass a buffer allocated with `new[]` and
-must not free it afterwards. The constructor records the buffer capacity as
-`strlen(str) + 1`.
+The `String(char *str)` constructor is a private ownership-taking constructor
+used internally by `subString`. It records the buffer capacity as
+`strlen(str) + 1`. Callers pass buffers through the public copying constructor
+instead.
 
 ---
 
@@ -60,12 +60,10 @@ For every valid `String` object:
 5. An empty default-constructed object has `data_ == nullptr`,
    `length_ == 0`, and `capacity_ == 0`.
 
-Capacity growth always allocates at least `length + 1` bytes. For requested
-lengths below `2^32`, `findNextCapacity` returns the smallest power of two that
-can hold the content and its terminator. For larger lengths the returned
-capacity is still greater than `length`, so the invariant is preserved, but it
-is not guaranteed to be the smallest power of two; see
-[issue 07](issues/07-review-follow-up-ownership-and-semantics.md).
+Capacity growth always allocates at least `length + 1` bytes.
+`findNextCapacity` returns the smallest power of two that can hold the content
+and its terminator for every representable length, and throws
+`std::overflow_error` when that capacity cannot be represented.
 
 ---
 
@@ -88,7 +86,16 @@ therefore produces an empty range `[start, start)`.
 
 `insert(index, str)` requires `index < length()`. To insert at the end, use
 `append(str)` or `insertOrAppend(index, str)`. `insertOrAppend` appends when
-`index >= length()` and otherwise delegates to `insert`.
+`index >= length()` and otherwise delegates to `insert`. The
+append-at-or-past-end behaviour is intentional; use `insert` when a bounds
+error is preferred.
+
+### Replacement length
+
+`replace(start, str)` replaces up to `str.length()` characters beginning at
+`start`. This is intentional: when the replacement fits in the remainder of the
+string, the total length is unchanged. Use `replace(start, length, str)` when
+the removed span must be specified independently.
 
 ---
 
@@ -101,6 +108,7 @@ therefore produces an empty range `[start, start)`.
 | Inverted range (`first > second`) | `std::out_of_range` |
 | Range start `>= length()` | `std::out_of_range` |
 | Range end `> length()` | `std::out_of_range` |
+| Search on an empty string or from a start `>= length()` | `std::out_of_range` |
 | `first()` or `last()` on an empty string | `std::logic_error` |
 | Allocation failure | `std::bad_alloc` |
 | Capacity request that cannot be represented | `std::overflow_error` |
@@ -121,11 +129,15 @@ pointer.
 
 ## 6. Searching
 
-- `search(char)` returns the first matching index or `std::nullopt`.
+- `search(char)` searches from index zero and returns the first matching index
+  or `std::nullopt`.
+- `search(start, char)` searches from `start` and returns the first matching
+  index at or after it, or `std::nullopt`.
+- Character and substring searches validate their start index. A search on an
+  empty string, or from an index at or beyond `length()`, throws
+  `std::out_of_range`.
 - Substring searches return the first index whose full match lies inside the
   requested half-open range, or `std::nullopt`.
-- A substring search on an empty string is outside the accepted range and
-  throws `std::out_of_range`.
 - An empty needle matches at the range start for a non-empty string.
 - A match may not extend past the range end, even if it starts before it.
 
@@ -172,20 +184,27 @@ The following decisions refine the original TRS and are reflected in the tests:
 1. Ranges are half-open. Earlier inclusive-range behaviour was ambiguous and
    caused off-by-one errors in `remove`, `replace`, `subString`, and `search`.
 2. `insert` rejects end insertion; `insertOrAppend` provides the explicit
-   append-at-end behaviour.
+   append-at-end behaviour. Positions at or beyond `length()` append by design.
 3. Index and range violations throw `std::out_of_range`; null C-string pointers
    throw `std::invalid_argument`.
-4. Empty-string search and out-of-range search positions throw
-   `std::out_of_range`; callers should check `isEmpty()` first when a defined
-   "not found" result is desired.
+4. Character and substring searches validate their start index. A search on an
+   empty string or from an invalid start throws `std::out_of_range`; callers
+   should check `isEmpty()` first when a defined "not found" result is desired.
 5. Capacity growth reserves the byte for the null terminator, so the allocation
-   always has room for `data_[length_]`.
-6. `operator=(const char *)` reuses the existing buffer when it is large enough
-   for the source, and otherwise falls back to copy-and-swap.
+   always has room for `data_[length_]`. `findNextCapacity` propagates the
+   highest set bit across the full width of `size_t`.
+6. `operator=(const char *)` uses owned capacity for its reuse guard and
+   `memmove` for the in-place copy, so overlapping source pointers are defined.
+   The guard's reachability is tracked in
+   [issue 09](issues/09-assignment-guard-unreachable.md).
 7. The destructor is non-virtual because `String` is a value type and
    inheritance is out of scope.
-8. Stream output (`operator<<`) is deferred until the project reaches the
-   relevant I/O material. It remains a tracked specification gap.
+8. `replace(start, str)` removes `str.length()` characters. This is the
+   documented, intentional semantics of the overload.
+9. The ownership-taking constructor `String(char *)` is private and reserved for
+   internal buffer transfer.
+10. Stream output (`operator<<`) is deferred until the project reaches the
+    relevant I/O material. It remains a tracked specification gap.
 
 ---
 
@@ -196,13 +215,7 @@ These items are outside the contract above or are still being addressed:
 | Area | Status | Reference |
 |------|--------|-----------|
 | Stream output (`operator<<`) | Deferred | [issue 05](issues/05-api-interface-and-specification-gaps.md) |
-| Direct `<limits>` include | Open | [issue 05](issues/05-api-interface-and-specification-gaps.md) |
-| Ownership-taking constructor visibility | Open specification gap | [issue 07](issues/07-review-follow-up-ownership-and-semantics.md) |
-| `replace(start, str)` removal length | Open specification gap | [issue 07](issues/07-review-follow-up-ownership-and-semantics.md) |
-| Empty-search overload consistency | Open specification gap | [issue 07](issues/07-review-follow-up-ownership-and-semantics.md) |
-| Inverted-range interval notation | Open specification gap | [issue 07](issues/07-review-follow-up-ownership-and-semantics.md) |
-| Capacity semantics above 32 bits | Open specification gap | [issue 07](issues/07-review-follow-up-ownership-and-semantics.md) |
-| In-place C-string assignment edge cases | Open bug | [issue 08](issues/08-assignment-alias-and-empty-regressions.md) |
+| In-place assignment guard unreachable | Open bug | [issue 09](issues/09-assignment-guard-unreachable.md) |
 
 ---
 

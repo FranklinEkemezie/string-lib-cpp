@@ -60,16 +60,19 @@ the previous contents.
 `operator=(const char *)` validates the pointer, measures the source once, and
 then chooses a path:
 
-- **Reuse path:** when `length() >= srcLength`, the source is copied into the
-  existing buffer, a terminator is written, and only `length_` is updated.
+- **Reuse path:** when the object owns a buffer with room for `srcLength + 1`
+  bytes, the source is copied with `std::memmove`, a terminator is written, and
+  only `length_` is updated. `memmove` keeps the copy defined when the source
+  aliases the destination.
 - **Growth path:** otherwise a temporary `String` is constructed and swapped in,
   preserving the copy-and-swap guarantee.
 
-The reuse path avoids an allocation when the new content is no longer than the
-current content. Its condition is based on the logical length rather than the
-owned capacity, which is the source of the regressions tracked in
-[issue 08](issues/08-assignment-alias-and-empty-regressions.md). The fallback
-path remains safe.
+The current guard tests `! data_`, which is true only when no buffer exists.
+A null `data_` always has `capacity_ == 0`, so the capacity condition cannot also
+hold, and a non-null buffer fails the null test. The reuse branch is therefore
+unreachable and every assignment takes the copy-and-swap path. That is safe but
+disables the optimization; the guard is tracked in
+[issue 09](issues/09-assignment-guard-unreachable.md).
 
 ### Move construction and move assignment
 
@@ -99,12 +102,11 @@ All growth flows through a small set of private helpers:
 | `resizeAndUpdateLength(newLength)` | Resize and update `length_`. |
 
 `findNextCapacity` returns `1` for a zero-length request and otherwise returns
-a value greater than `length` so the terminator always fits. For lengths below
-`2^32` the result is the smallest suitable power of two. For larger lengths the
-bit-propagation sequence stops at `length >> 16`, so the result is still large
-enough but is not guaranteed to be the smallest power of two
-([issue 07](issues/07-review-follow-up-ownership-and-semantics.md)). A request
-whose next capacity would exceed `SIZE_MAX` throws `std::overflow_error`.
+the smallest power of two greater than or equal to `length + 1`. The bit
+propagation runs across the full width of `size_t`, so the result is a power of
+two for every representable length, including lengths at or above `2^32` on
+64-bit platforms. A request whose next capacity would exceed `SIZE_MAX` throws
+`std::overflow_error`.
 
 The helpers commit state only after `new char[]` succeeds. This fixes the
 original exception-safety problem where `length_` was updated before allocation.
@@ -131,21 +133,27 @@ The library uses half-open ranges `[start, end)` because they compose cleanly:
 `getRangeFromStartAndLength` clamps the requested end to `length()` and guards
 against `size_t` overflow in `start + length`.
 
+The `replace(start, str)` overload delegates to
+`replace(start, str.length(), str)`, so it removes up to `str.length()`
+characters before inserting the replacement. This is the documented contract,
+not an accident. Likewise, `insertOrAppend` intentionally appends when the
+requested position is at or beyond `length()`.
+
 ---
 
 ## 5. Searching
 
 Character search uses `std::strchr`, which returns a pointer that can be
-converted to an index. Substring search walks the requested half-open range and
-stops before `end`, so a partial match near the end of the string cannot read
-past the valid range. A miss returns `std::nullopt` rather than an engaged
-optional containing zero.
+converted to an index. `search(char)` delegates to `search(0, c)`, and
+`search(start, char)` validates the start index like the other start-based
+overloads. Substring search walks the requested half-open range and stops before
+`end`, so a partial match near the end of the string cannot read past the valid
+range. A miss returns `std::nullopt` rather than an engaged optional containing
+zero.
 
-Searching an empty haystack through the range-based overloads is treated as an
-out-of-range operation and throws `std::out_of_range`, while `search(char)`
-returns `std::nullopt`. The difference is documented and tracked as a
-consistency gap in
-[issue 07](issues/07-review-follow-up-ownership-and-semantics.md).
+All search overloads treat an empty haystack or a start index at or beyond
+`length()` as an out-of-range operation and throw `std::out_of_range`. Callers
+that want a "not found" result should check `isEmpty()` first.
 
 ---
 
@@ -156,9 +164,9 @@ Every `const char *` entry point calls `checkStrPtr`. A null pointer throws
 consistent, documented policy and avoids undefined behaviour.
 
 `String(char *str)` is the ownership-taking overload. It validates the pointer
-but deliberately does not copy the buffer: the caller transfers ownership. It
-is intended for internal use by `subString`, and its visibility is tracked in
-[issue 07](issues/07-review-follow-up-ownership-and-semantics.md).
+but deliberately does not copy the buffer: the caller transfers ownership. It is
+now a private constructor used internally by `subString`, so the public API
+cannot accidentally take ownership of a stack buffer or string literal.
 
 ---
 
@@ -202,14 +210,15 @@ metadata. A capacity that cannot be represented throws `std::overflow_error`.
   with `memcpy` rather than scanning with `strcpy` / `strncpy`.
 - `insert` reallocates once and copies the prefix, middle, and suffix directly.
 - `search` indexes the owned buffer directly after validating the range once.
-- The in-place C-string assignment avoids a temporary when the new content fits
-  in the current length.
+- The in-place C-string assignment is intended to avoid a temporary when the
+  new content fits in the owned capacity, but the current guard is inverted and
+  the reuse branch is unreachable.
 - The unused `<print>` include was removed from the implementation.
 
 These changes reduce allocations and repeated linear scans without changing the
-public contract. The in-place assignment fast path still needs the edge-case
-corrections tracked in
-[issue 08](issues/08-assignment-alias-and-empty-regressions.md).
+public contract. The in-place assignment fast path is currently disabled by the
+guard tracked in
+[issue 09](issues/09-assignment-guard-unreachable.md).
 
 ---
 
@@ -217,22 +226,8 @@ corrections tracked in
 
 The following items are known and tracked rather than silently ignored:
 
-1. The in-place C-string assignment dereferences a null buffer for an empty
-   default-constructed or moved-from object, and it uses `memcpy` when the
-   source may alias the destination
-   ([issue 08](issues/08-assignment-alias-and-empty-regressions.md)).
-2. `operator<<` is not implemented yet
+1. `operator<<` is not implemented yet
    ([issue 05](issues/05-api-interface-and-specification-gaps.md)).
-3. The implementation uses `std::numeric_limits` without including `<limits>`
-   directly ([issue 05](issues/05-api-interface-and-specification-gaps.md)).
-4. The ownership-taking constructor is public and easy to misuse
-   ([issue 07](issues/07-review-follow-up-ownership-and-semantics.md)).
-5. `replace(start, str)` removes `str.length()` characters, which couples the
-   removed span to the replacement length
-   ([issue 07](issues/07-review-follow-up-ownership-and-semantics.md)).
-6. The inverted-range diagnostic writes `(start, end]` instead of the
-   half-open `[start, end)`
-   ([issue 07](issues/07-review-follow-up-ownership-and-semantics.md)).
-7. Capacity results above 32 bits are safe but are not guaranteed to be the
-   smallest power of two
-   ([issue 07](issues/07-review-follow-up-ownership-and-semantics.md)).
+2. The in-place C-string assignment guard tests `! data_`, so the reuse branch
+   is unreachable and every assignment uses copy-and-swap
+   ([issue 09](issues/09-assignment-guard-unreachable.md)).
