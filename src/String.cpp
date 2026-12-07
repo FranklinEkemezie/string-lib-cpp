@@ -111,14 +111,13 @@ String& String::operator=(const String& src)
  */
 String& String::operator=(const char *src)
 {
-
     checkStrPtr(src);
 
     auto srcLength { std::strlen(src) };
 
-    if (length() >= srcLength)
+    if (! data_ && capacity() >= srcLength + 1)
     {
-        std::memcpy(data_.get(), src, srcLength);
+        std::memmove(data_.get(), src, srcLength);
         data_[srcLength] = '\0';
 
         setLength(srcLength);
