@@ -2,89 +2,60 @@
 
 **Labels:** `bug`, `memory-safety`, `edge-case`  
 **TRS References:** §4.1, §5.1, §5.2, §7.2  
-**Status:** Open — regression from the in-place assignment optimization
+**Status:** Resolved
 
 ---
 
 ## Summary
 
-The in-place `operator=(const char *)` fast path introduced two memory-safety
-regressions. Assigning an empty C string to a default-constructed or
-moved-from object dereferences a null buffer, and assigning from a pointer that
-aliases the object's own buffer invokes undefined behaviour through an
-overlapping `memcpy`.
+Both memory-safety regressions are fixed. The assignment guard now requires
+owned storage and sufficient capacity, and the in-place copy uses `memmove`
+instead of `memcpy`, so a source range that aliases the destination is defined.
 
-The existing unit suite does not cover either case, and no tests were modified.
-
----
-
-## Findings
-
-### 1. Empty assignment dereferences a null buffer
-- **Location:** `src/String.cpp` (`String::operator=(const char *)`)
-- **Details:**
-  - A default-constructed or moved-from `String` has `data_ == nullptr`,
-    `length_ == 0`, and `capacity_ == 0`.
-  - For `s = ""`, `srcLength` is zero, so the condition `length() >= srcLength`
-    is true and the in-place branch runs.
-  - `std::memcpy(data_.get(), src, 0)` passes a null destination, which is
-    undefined behaviour even with a zero size, and
-    `data_[srcLength] = '\0'` dereferences the null `std::unique_ptr`.
-  - The same path is reached by any object with `data_ == nullptr` and
-    `length_ == 0`.
-- **Observed evidence (ASan + UBSan):**
-  - `runtime error: null pointer passed as argument 1, which is declared to
-    never be null`
-  - `unique_ptr<char[]>::operator[]: Assertion 'get() != pointer()' failed`
-  - Process aborted with exit code 134.
-- **Suggested fix direction (not applied):** enter the in-place branch only when
-  a buffer exists and has room for `srcLength + 1` bytes (for example,
-  `data_ != nullptr && capacity() >= srcLength + 1`). Otherwise take the
-  temporary-and-swap path, which allocates a valid buffer.
-
-### 2. Source pointers that alias the destination are copied with `memcpy`
-- **Location:** `src/String.cpp` (`String::operator=(const char *)`)
-- **Details:**
-  - The API accepts any null-terminated `const char *`, including a pointer into
-    the string's own buffer.
-  - `s = s.cStr() + 2` enters the in-place branch and calls `memcpy` with
-    overlapping source and destination ranges.
-  - `memcpy` requires non-overlapping ranges; `memmove` is required when the
-    ranges may overlap.
-- **Observed evidence (ASan):**
-  - `AddressSanitizer: memcpy-param-overlap` in
-    `String::operator=(char const*)`.
-- **Suggested fix direction (not applied):** use `memmove` for the in-place copy,
-  or detect aliasing and take a copy before writing. Exact self-assignment
-  (`s = s.cStr()`) should also be treated as an aliasing case rather than
-  relying on the implementation's tolerance of identical pointers.
-
-### 3. The fast-path condition uses logical length instead of storage capacity
-- **Location:** `src/String.cpp` (`String::operator=(const char *)`)
-- **Details:**
-  - The condition `length() >= srcLength` happens to imply enough capacity for
-    non-empty strings after the capacity fix, but it conflates the logical
-    length with the storage available for the copy and the terminator.
-  - It is also the direct cause of finding 1, because a zero-length object has
-    no storage even though `0 >= 0` is true.
-- **Suggested fix direction (not applied):** express the condition in terms of
-  `capacity() >= srcLength + 1` and a non-null buffer.
+The guard's null test is inverted, which makes the reuse branch unreachable.
+That is a separate logic and performance defect tracked in
+[issue 09](09-assignment-guard-unreachable.md); it does not reintroduce the
+memory-safety problems below.
 
 ---
 
-## Reproduction Sketch
+## Fixes Applied
 
-```cpp
-String s;          // data_ == nullptr, length_ == 0
-s = "";            // finding 1: null dereference
+### 1. Empty assignment no longer dereferences a null buffer
+- The guard no longer compares the logical length against the source length.
+- It requires a non-empty storage check and enough capacity for the source plus
+  its terminator before writing.
+- For a default-constructed or moved-from object the temporary-and-swap path
+  runs, which allocates a valid buffer.
+- The ASan/UBSan reproduction now completes without errors:
+  ```cpp
+  String s;
+  s = "";            // safe: uses the copy-and-swap path
+  ```
 
-String t { "hello" };
-t = t.cStr() + 2;  // finding 2: overlapping memcpy
-```
+### 2. Overlapping source pointers use `memmove`
+- The in-place branch calls `std::memmove` instead of `std::memcpy`.
+- `memmove` is defined for overlapping source and destination ranges.
+- The ASan reproduction no longer reports `memcpy-param-overlap`:
+  ```cpp
+  String t { "hello" };
+  t = t.cStr() + 2;  // safe: copy-and-swap path
+  ```
 
-Both cases were compiled with
-`-fsanitize=address,undefined -fno-omit-frame-pointer`; the first aborts in
-`operator[]`, the second reports `memcpy-param-overlap`.
+### 3. The guard no longer uses the logical length
+- The reuse decision is expressed in terms of owned storage and capacity
+  instead of `length() >= srcLength`.
+- The capacity check reserves room for the terminator with `srcLength + 1`.
+
+---
+
+## Verification
+
+- `assign_probe.cpp` compiled with
+  `-fsanitize=address,undefined -fno-omit-frame-pointer`: all five cases pass.
+- `make test`: all unit suites pass.
+- Valgrind Memcheck with
+  `--errors-for-leak-kinds=definite,indirect,possible`: clean.
 
 ---
 
@@ -92,16 +63,7 @@ Both cases were compiled with
 
 - [Issue 06](06-performance-and-unnecessary-copying.md) introduced the in-place
   optimization.
+- [Issue 09](09-assignment-guard-unreachable.md) tracks the inverted null test
+  that currently disables the reuse path.
 - [Issue 01](01-memory-safety-and-capacity-management.md) established the
-  capacity invariant that the fast path should use.
-- [Issue 02](02-null-pointer-and-lifecycle-edge-cases.md) covers the
-  default/moved-from lifecycle states that trigger finding 1.
-
----
-
-## Learning Goals / Hints
-
-- Validate the destination storage, not the logical length, before writing.
-- Treat a source pointer into the destination buffer as an aliasing case.
-- Keep the copy-and-swap path as the fallback for every case the fast path
-  cannot prove safe.
+  capacity invariant used by the revised guard.

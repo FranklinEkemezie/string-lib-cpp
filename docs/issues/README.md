@@ -16,8 +16,7 @@ by running the test suite, compile-time checks, and Valgrind Memcheck.
 | # | GitHub | File | Category | Priority | Primary Tests Affected |
 |---|--------|------|----------|----------|------------------------|
 | 5 | [#5](https://github.com/FranklinEkemezie/string-lib-cpp/issues/5) | [05-api-interface-and-specification-gaps.md](05-api-interface-and-specification-gaps.md) | `enhancement`, `spec-gap` | Medium | `tests/compile_checks/stream_output_check.cpp` |
-| 7 | [#7](https://github.com/FranklinEkemezie/string-lib-cpp/issues/7) | [07-review-follow-up-ownership-and-semantics.md](07-review-follow-up-ownership-and-semantics.md) | `enhancement`, `spec-gap`, `edge-case` | Medium | API review |
-| 8 | [#8](https://github.com/FranklinEkemezie/string-lib-cpp/issues/8) | [08-assignment-alias-and-empty-regressions.md](08-assignment-alias-and-empty-regressions.md) | `bug`, `memory-safety`, `edge-case` | Critical | Not covered by the current suite; ASan/UBSan reproduction |
+| 9 | [#9](https://github.com/FranklinEkemezie/string-lib-cpp/issues/9) | [09-assignment-guard-unreachable.md](09-assignment-guard-unreachable.md) | `bug`, `performance` | Medium | Not covered by the current suite; allocation/code inspection |
 
 ---
 
@@ -29,21 +28,19 @@ by running the test suite, compile-time checks, and Valgrind Memcheck.
 | 2 | [#2](https://github.com/FranklinEkemezie/string-lib-cpp/issues/2) | [02-null-pointer-and-lifecycle-edge-cases.md](02-null-pointer-and-lifecycle-edge-cases.md) | Null inputs validated; `clear()` preserves storage; self-insert and self-append are safe. |
 | 3 | [#3](https://github.com/FranklinEkemezie/string-lib-cpp/issues/3) | [03-bounds-validation-and-mutation-bugs.md](03-bounds-validation-and-mutation-bugs.md) | `last()` reports empty strings consistently; ranges and mutation operations are validated. |
 | 4 | [#4](https://github.com/FranklinEkemezie/string-lib-cpp/issues/4) | [04-search-logic-and-boundary-bugs.md](04-search-logic-and-boundary-bugs.md) | Misses return `std::nullopt`; partial matches are bounded; range upper bound is enforced. |
-| 6 | [#6](https://github.com/FranklinEkemezie/string-lib-cpp/issues/6) | [06-performance-and-unnecessary-copying.md](06-performance-and-unnecessary-copying.md) | Allocation and copy reductions applied, including in-place C-string assignment. |
+| 6 | [#6](https://github.com/FranklinEkemezie/string-lib-cpp/issues/6) | [06-performance-and-unnecessary-copying.md](06-performance-and-unnecessary-copying.md) | Allocation and copy reductions applied, including the in-place assignment paths. |
+| 7 | [#7](https://github.com/FranklinEkemezie/string-lib-cpp/issues/7) | [07-review-follow-up-ownership-and-semantics.md](07-review-follow-up-ownership-and-semantics.md) | Ownership constructor made private; `replace` and `insertOrAppend` documented; search validated; range notation and capacity propagation fixed. |
+| 8 | [#8](https://github.com/FranklinEkemezie/string-lib-cpp/issues/8) | [08-assignment-alias-and-empty-regressions.md](08-assignment-alias-and-empty-regressions.md) | Null-buffer assignment and overlapping-source copies fixed; ASan/UBSan and Valgrind are clean. |
 
 ---
 
 ## Recommended Fix Order
 
-1. **In-place assignment regressions**
-   ([#8](08-assignment-alias-and-empty-regressions.md)) — fix the null-buffer
-   and overlapping-source cases before relying on the fast path.
+1. **In-place assignment guard** ([#9](09-assignment-guard-unreachable.md)) —
+   correct the inverted null test so the reuse branch is reachable, then add
+   regression coverage for exact and overlapping self-assignment.
 2. **API and header cleanup** ([#5](05-api-interface-and-specification-gaps.md))
-   — implement `operator<<` when ready and add the direct `<limits>` include.
-3. **Specification follow-up**
-   ([#7](07-review-follow-up-ownership-and-semantics.md)) — ownership
-   constructor visibility, `replace` and search semantics, `insertOrAppend`
-   documentation, interval notation, and large-length capacity semantics.
+   — implement `operator<<` when the I/O material is reached.
 
 ---
 

@@ -8,13 +8,14 @@
 
 ## Summary
 
-The header guard, ordering return type, const-correct subscript, documentation,
-non-virtual destructor, and `<utility>` include are fixed. Stream output and a
-direct `<limits>` include remain. Capacity is intentionally private.
+Stream output is the only remaining finding. The header guard, ordering return
+type, const-correct subscript, documentation, non-virtual destructor,
+`<utility>` include, and direct `<limits>` include are fixed. Capacity remains
+intentionally private.
 
 ---
 
-## Remaining Findings
+## Remaining Finding
 
 ### 1. Missing stream output operator (`operator<<`)
 - **TRS Reference:** §4.7 ("Stream output so that a string can be written
@@ -26,14 +27,11 @@ direct `<limits>` include remain. Capacity is intentionally private.
 - **Affected check:** `tests/compile_checks/stream_output_check.cpp` (expected to
   fail until implemented).
 
-### 2. Missing direct `<limits>` include
-- **Location:** `src/String.cpp`
-- **Details:** The implementation uses `std::numeric_limits` in
-  `findNextCapacity` and `getRangeFromStartAndLength` but does not include
-  `<limits>`. It currently compiles through a transitive include.
-- **Suggested fix direction (not applied):** add `#include <limits>` directly.
+---
 
-### 3. `capacity()` is private and not exposed
+## Accepted Design Decision
+
+### `capacity()` is private and not exposed
 - **TRS Reference:** §4.2 (optional)
 - **Details:** Capacity is not part of the public interface. This is acceptable
   per the TRS, and the current design keeps storage management internal.
@@ -45,6 +43,9 @@ direct `<limits>` include remain. Capacity is intentionally private.
 ---
 
 ## Fixed Findings
+
+### Direct `<limits>` include
+- `src/String.cpp` now includes `<limits>` directly for `std::numeric_limits`.
 
 ### `auto operator<=>` fails in client translation units
 - The declaration uses the concrete return type `std::strong_ordering`, and
