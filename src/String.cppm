@@ -65,25 +65,6 @@ class String
         String();
 
         /**
-         * @brief Constructs a string by taking ownership of an existing buffer.
-         *
-         * The newly created @c String takes ownership of @p str and will release
-         * it with @c delete[] on destruction. The caller must not free or reuse
-         * @p str afterwards.
-         *
-         * @param str Null-terminated buffer allocated with @c new[].
-         *
-         * @note The stored capacity is <tt>std::strlen(str) + 1</tt> bytes.
-         *
-         * @throws std::invalid_argument If @p str is null.
-         *
-         * @warning This constructor is intended for internal ownership transfer
-         * (for example, from @ref subString). Prefer the copying constructor for
-         * ordinary C-string input.
-         */
-        String(char *str);
-
-        /**
          * @brief Constructs a string by copying a null-terminated C string.
          *
          * @param str Null-terminated character sequence to copy.
@@ -589,6 +570,26 @@ class String
         bool operator!() const;
 
     private:
+
+        /**
+         * @brief Constructs a string by taking ownership of an existing buffer.
+         *
+         * The newly created @c String takes ownership of @p str and will release
+         * it with @c delete[] on destruction. The caller must not free or reuse
+         * @p str afterwards.
+         *
+         * @param str Null-terminated buffer allocated with @c new[].
+         *
+         * @note The stored capacity is <tt>std::strlen(str) + 1</tt> bytes.
+         *
+         * @throws std::invalid_argument If @p str is null.
+         *
+         * @warning This constructor is intended for internal ownership transfer
+         * (for example, from @ref subString). Prefer the copying constructor for
+         * ordinary C-string input.
+         */
+        String(char *str);
+
         /**
          * @brief Computes a capacity that can hold @p length characters and a
          * terminator.
