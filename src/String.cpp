@@ -797,11 +797,11 @@ constexpr size_t String::findNextCapacity(size_t length)
         throw std::overflow_error { "Next power of 2 is not representable" };
     }
 
-    length |= length >> 1;
-    length |= length >> 2;
-    length |= length >> 4;
-    length |= length >> 8;
-    length |= length >> 16;
+    for (
+        size_t shift { 1 }; 
+        shift <= 4 * sizeof(size_t); 
+        length |= length >> shift, shift <<= 1
+    );
 
     return length + 1;
 }
