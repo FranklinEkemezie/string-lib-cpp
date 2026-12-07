@@ -851,7 +851,7 @@ void String::checkIndexRange(std::pair<size_t, size_t> range) const
     {
         throw std::out_of_range { std::format(
             "Inverted range {}: "
-            "`start` must be less than or equal to `end` for the half-open range (start, end]",
+            "`start` must be less than or equal to `end` for the half-open range [start, end)",
             range
         ) };
     }
