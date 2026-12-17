@@ -115,7 +115,7 @@ String& String::operator=(const char *src)
 
     auto srcLength { std::strlen(src) };
 
-    if (! data_ && capacity() >= srcLength + 1)
+    if (data_ && capacity() >= srcLength + 1)
     {
         std::memmove(data_.get(), src, srcLength);
         data_[srcLength] = '\0';
