@@ -1088,3 +1088,15 @@ String operator+(const String& lhs, const String& rhs)
 {
     return String::concat(lhs, rhs);
 }
+
+/**
+ * @brief Writes the string to an output stream.
+ * 
+ * @param os Output stream.
+ * @param str String to write.
+ * @return Reference to the output stream.
+ */
+std::ostream& operator<<(std::ostream& os, const String& str)
+{
+    return os << str.cStr();
+}

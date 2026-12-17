@@ -19,6 +19,7 @@
 #include <cstddef>
 #include <memory>
 #include <optional>
+#include <ostream>
 #include <stdexcept>
 #include <utility>
 
@@ -781,3 +782,12 @@ std::strong_ordering operator<=>(const String& lhs, const String &rhs);
  * @throws std::bad_alloc If storage allocation fails.
  */
 String operator+(const String& lhs, const String &rhs);
+
+/**
+ * @brief Writes the string to an output stream.
+ * 
+ * @param os Output stream.
+ * @param str String to write.
+ * @return Reference to the output stream.
+ */
+std::ostream& operator<<(std::ostream& os, const String& str);
