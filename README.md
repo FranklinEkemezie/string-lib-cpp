@@ -21,6 +21,7 @@ and design decisions recorded in [SPECIFICATION.md](docs/SPECIFICATION.md) and
 - Checked character access and half-open range operations.
 - Search, substring, append, insert, remove, and replace operations.
 - Lexicographical ordering through `operator<=>`.
+- Stream output through `operator<<`.
 - Capacity growth that reserves space for the null terminator.
 - A functional unit-test suite with fork-isolated crash checks.
 - Compile-time checks for header hygiene and const correctness.
@@ -126,8 +127,7 @@ pushes to `main` and on pull requests. It uses Ubuntu 24.04 with `g++-15`
 - debug and release builds;
 - the full unit suite in both configurations;
 - the sample program;
-- the compile-time interface checks, allowing only the documented
-  `operator<<` failure;
+- the compile-time interface checks;
 - the unit suite under Valgrind Memcheck with
   `--errors-for-leak-kinds=definite,indirect,possible`.
 
@@ -136,12 +136,11 @@ pushes to `main` and on pull requests. It uses Ubuntu 24.04 with `g++-15`
 - The functional unit suite passes with the default build.
 - Valgrind Memcheck reports no invalid reads, invalid writes, or
   definite/indirect/possible leaks for the unit suite.
-- The stream-output compile check is expected to fail until `operator<<` is
-  implemented; see
-  [docs/issues/05-api-interface-and-specification-gaps.md](docs/issues/05-api-interface-and-specification-gaps.md).
-- The in-place C-string assignment guard is currently inverted, so the reuse
-  branch is unreachable; this is tracked in
-  [docs/issues/09-assignment-guard-unreachable.md](docs/issues/09-assignment-guard-unreachable.md).
+- All compile-time interface checks pass, including stream output.
+- Interior null characters are accepted by mutators, but comparisons, character
+  search, and stream output use C-string helpers that stop at the first null;
+  this is tracked in
+  [docs/issues/10-embedded-null-handling.md](docs/issues/10-embedded-null-handling.md).
 
 The issue index in [docs/issues/README.md](docs/issues/README.md) lists every
 known defect, its affected tests, and its recommended fix order.
@@ -234,6 +233,11 @@ start, range, and length overloads; `subString()` with range or start + length.
 Content-based `operator==`, synthesized `!=`, and `operator<=>` for
 lexicographical ordering.
 
+### Stream output
+
+`operator<<(std::ostream&, const String&)` writes the string to a stream and
+returns the stream, so output expressions can be chained.
+
 ---
 
 ## Ranges, Errors, and Ownership
@@ -265,11 +269,10 @@ See [SPECIFICATION.md](docs/SPECIFICATION.md) for the complete contract and
 
 The following items are intentionally tracked rather than hidden:
 
-1. `operator<<` is not implemented yet
-   ([issue 05](docs/issues/05-api-interface-and-specification-gaps.md)).
-2. The in-place C-string assignment guard tests `! data_`, so the reuse branch
-   is unreachable and every assignment uses copy-and-swap
-   ([issue 09](docs/issues/09-assignment-guard-unreachable.md)).
+1. Interior null characters can be stored through mutators, but comparisons,
+   character search, and stream output use C-string helpers that stop at the
+   first null byte
+   ([issue 10](docs/issues/10-embedded-null-handling.md)).
 
 Features explicitly out of scope include templates in the public interface,
 Unicode grapheme handling, regular expressions, custom allocators, thread-safe

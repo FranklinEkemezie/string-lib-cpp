@@ -193,18 +193,18 @@ The following decisions refine the original TRS and are reflected in the tests:
 5. Capacity growth reserves the byte for the null terminator, so the allocation
    always has room for `data_[length_]`. `findNextCapacity` propagates the
    highest set bit across the full width of `size_t`.
-6. `operator=(const char *)` uses owned capacity for its reuse guard and
-   `memmove` for the in-place copy, so overlapping source pointers are defined.
-   The guard's reachability is tracked in
-   [issue 09](issues/09-assignment-guard-unreachable.md).
+6. `operator=(const char *)` tests `data_` and the owned capacity before
+   reusing storage, and uses `memmove` for the in-place copy, so overlapping
+   source pointers are defined. Objects without owned storage take the
+   copy-and-swap path.
 7. The destructor is non-virtual because `String` is a value type and
    inheritance is out of scope.
 8. `replace(start, str)` removes `str.length()` characters. This is the
    documented, intentional semantics of the overload.
 9. The ownership-taking constructor `String(char *)` is private and reserved for
    internal buffer transfer.
-10. Stream output (`operator<<`) is deferred until the project reaches the
-    relevant I/O material. It remains a tracked specification gap.
+10. Stream output (`operator<<`) writes the string through `cStr()` and returns
+    the stream, so output expressions can be chained.
 
 ---
 
@@ -214,8 +214,7 @@ These items are outside the contract above or are still being addressed:
 
 | Area | Status | Reference |
 |------|--------|-----------|
-| Stream output (`operator<<`) | Deferred | [issue 05](issues/05-api-interface-and-specification-gaps.md) |
-| In-place assignment guard unreachable | Open bug | [issue 09](issues/09-assignment-guard-unreachable.md) |
+| Interior null characters truncate C-string-based operations | Open bug | [issue 10](issues/10-embedded-null-handling.md) |
 
 ---
 

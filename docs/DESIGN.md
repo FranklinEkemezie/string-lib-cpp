@@ -67,12 +67,11 @@ then chooses a path:
 - **Growth path:** otherwise a temporary `String` is constructed and swapped in,
   preserving the copy-and-swap guarantee.
 
-The current guard tests `! data_`, which is true only when no buffer exists.
-A null `data_` always has `capacity_ == 0`, so the capacity condition cannot also
-hold, and a non-null buffer fails the null test. The reuse branch is therefore
-unreachable and every assignment takes the copy-and-swap path. That is safe but
-disables the optimization; the guard is tracked in
-[issue 09](issues/09-assignment-guard-unreachable.md).
+The guard requires a non-null owned buffer with room for the source and its
+terminator. A default-constructed or moved-from object has no buffer, so it
+takes the copy-and-swap path and allocates valid storage. Objects that own
+enough capacity reuse their buffer through the `memmove` branch, which keeps
+exact and overlapping self-assignment defined.
 
 ### Move construction and move assignment
 
@@ -155,6 +154,12 @@ All search overloads treat an empty haystack or a start index at or beyond
 `length()` as an out-of-range operation and throw `std::out_of_range`. Callers
 that want a "not found" result should check `isEmpty()` first.
 
+Because `search(size_t, char)` uses `std::strchr`, an interior `'\0'` stops the
+scan. Comparisons (`std::strcmp`) and stream output (`operator<<` through
+`cStr()`) have the same C-string limitation even though mutation and indexing
+allow interior nulls. That inconsistency is tracked in
+[issue 10](issues/10-embedded-null-handling.md).
+
 ---
 
 ## 6. Null Pointer Policy
@@ -210,15 +215,13 @@ metadata. A capacity that cannot be represented throws `std::overflow_error`.
   with `memcpy` rather than scanning with `strcpy` / `strncpy`.
 - `insert` reallocates once and copies the prefix, middle, and suffix directly.
 - `search` indexes the owned buffer directly after validating the range once.
-- The in-place C-string assignment is intended to avoid a temporary when the
-  new content fits in the owned capacity, but the current guard is inverted and
-  the reuse branch is unreachable.
+- The in-place C-string assignment reuses owned capacity without a temporary
+  when the source and its terminator fit, and otherwise falls back to
+  copy-and-swap.
 - The unused `<print>` include was removed from the implementation.
 
 These changes reduce allocations and repeated linear scans without changing the
-public contract. The in-place assignment fast path is currently disabled by the
-guard tracked in
-[issue 09](issues/09-assignment-guard-unreachable.md).
+public contract.
 
 ---
 
@@ -226,8 +229,7 @@ guard tracked in
 
 The following items are known and tracked rather than silently ignored:
 
-1. `operator<<` is not implemented yet
-   ([issue 05](issues/05-api-interface-and-specification-gaps.md)).
-2. The in-place C-string assignment guard tests `! data_`, so the reuse branch
-   is unreachable and every assignment uses copy-and-swap
-   ([issue 09](issues/09-assignment-guard-unreachable.md)).
+1. Interior null characters can be stored through mutators, but comparisons,
+   `search(size_t, char)`, and stream output use C-string helpers that stop at
+   the first null byte
+   ([issue 10](issues/10-embedded-null-handling.md)).
