@@ -12,9 +12,9 @@ Both memory-safety regressions are fixed. The assignment guard now requires
 owned storage and sufficient capacity, and the in-place copy uses `memmove`
 instead of `memcpy`, so a source range that aliases the destination is defined.
 
-The guard's null test is inverted, which makes the reuse branch unreachable.
-That is a separate logic and performance defect tracked in
-[issue 09](09-assignment-guard-unreachable.md); it does not reintroduce the
+The guard's null test was initially inverted, making the reuse branch
+unreachable. That separate logic and performance defect was resolved in
+[issue 09](09-assignment-guard-unreachable.md); it did not reintroduce the
 memory-safety problems below.
 
 ---
@@ -63,7 +63,7 @@ memory-safety problems below.
 
 - [Issue 06](06-performance-and-unnecessary-copying.md) introduced the in-place
   optimization.
-- [Issue 09](09-assignment-guard-unreachable.md) tracks the inverted null test
-  that currently disables the reuse path.
+- [Issue 09](09-assignment-guard-unreachable.md) resolved the inverted null test
+  that had disabled the reuse path.
 - [Issue 01](01-memory-safety-and-capacity-management.md) established the
   capacity invariant used by the revised guard.

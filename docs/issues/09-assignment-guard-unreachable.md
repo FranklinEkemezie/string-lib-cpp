@@ -2,30 +2,30 @@
 
 **Labels:** `bug`, `performance`  
 **TRS References:** §6, §8.4  
-**Status:** Open — new finding from the assignment fix review
+**Status:** Resolved
 
 ---
 
 ## Summary
 
-The revised `operator=(const char *)` guard tests `! data_` before deciding to
+The revised `operator=(const char *)` guard tested `! data_` before deciding to
 reuse storage. A null `data_` always has `capacity_ == 0`, so the capacity
-condition cannot also be true. When `data_` is non-null, the null test is false.
-The reuse branch is therefore unreachable and every C-string assignment falls
-back to the temporary-and-swap path.
+condition could not also be true, and when `data_` was non-null the null test was
+false. The reuse branch was therefore unreachable and every C-string assignment
+fell back to the temporary-and-swap path.
 
-This does not break correctness: the fallback is safe and preserves the strong
-exception-safety guarantee. It does disable the allocation-reuse optimization
-and leaves the `memmove` branch as dead code.
+The guard now tests `data_`, so objects with owned storage and enough capacity
+reuse their buffer again while default-constructed and moved-from objects still
+take the safe copy-and-swap path.
 
 ---
 
-## Findings
+## Original Findings
 
-### 1. The reuse branch requires a null buffer and nonzero capacity simultaneously
+### 1. The reuse branch required a null buffer and nonzero capacity simultaneously
 - **Location:** `src/String.cpp` (`String::operator=(const char *)`)
 - **Details:**
-  - The guard is:
+  - The guard was:
     ```cpp
     if (! data_ && capacity() >= srcLength + 1)
     ```
@@ -33,54 +33,54 @@ and leaves the `memmove` branch as dead code.
     `capacity_ == 0`, so `capacity() >= srcLength + 1` is false for every
     possible source length.
   - A non-empty object has `data_ != nullptr`, so `! data_` is false.
-  - Consequently the branch can never execute.
-- **Observed evidence:**
-  - Static inspection of the guard and the `length_ < capacity_` invariant.
-  - The ASan/UBSan assignment probe passes only because the copy-and-swap
-    fallback runs; the `memmove` path is never exercised.
+  - Consequently the branch could never execute.
 
-### 2. The in-place optimization is effectively disabled
+### 2. The in-place optimization was effectively disabled
 - **Location:** `src/String.cpp` (`String::operator=(const char *)`)
 - **Details:**
   - The guard was introduced to replace `length() >= srcLength` and avoid
     allocating when the existing buffer is large enough.
-  - Because the condition is inverted, every assignment still constructs a
-    temporary `String` and swaps it in.
+  - Because the condition was inverted, every assignment constructed a
+    temporary `String` and swapped it in.
   - The performance goal from [issue 06](06-performance-and-unnecessary-copying.md)
-    is therefore not met, even though the crash regressions in
+    was therefore not met, even though the crash regressions in
     [issue 08](08-assignment-alias-and-empty-regressions.md) are gone.
 
-### 3. The `memmove` overlap fix is not covered
+### 3. The `memmove` overlap fix was not exercised
 - **Location:** `src/String.cpp` (`String::operator=(const char *)`)
 - **Details:**
   - The branch uses `std::memmove`, which is the correct choice for a source
     pointer that aliases the destination.
-  - Since the branch is unreachable, the overlap-safe copy is never tested.
-  - A future correction of the guard must keep `memmove` and add a regression
-    test for `s = s.cStr() + offset`.
+  - Since the branch was unreachable, the overlap-safe copy was dead code.
 
 ---
 
-## Reproduction Sketch
+## Resolution
 
-```cpp
-String s { "hello" };
-s = "hi";  // expected reuse: no allocation, but copy-and-swap runs instead
-```
+- The guard is now:
+  ```cpp
+  if (data_ && capacity() >= srcLength + 1)
+  ```
+- The reuse path is reachable for any owned buffer with room for the source and
+  its terminator.
+- The copy still uses `std::memmove`, so overlapping and exact self-assignment
+  remain defined.
+- Default-constructed and moved-from objects still use copy-and-swap, preserving
+  the memory-safety fixes from
+  [issue 08](08-assignment-alias-and-empty-regressions.md).
 
-There is no user-visible failure because the fallback is correct. Detecting the
-dead branch requires inspecting the guard or measuring allocations.
+### Verification
 
----
+An ASan/UBSan probe compiled with
+`-fsanitize=address,undefined -fno-omit-frame-pointer` passes:
 
-## Suggested Fix Direction (not applied)
-
-- Change the null test from `! data_` to `data_` (or use
-  `data_.get() != nullptr`).
-- Keep the capacity check `capacity() >= srcLength + 1`.
-- Keep `std::memmove` for the overlapping-source case.
-- Add coverage that exercises the reuse branch, exact self-assignment, and an
-  overlapping suffix assignment.
+- assigning a shorter value keeps the same buffer address, confirming the reuse
+  branch runs (copy-and-swap would require a second live allocation and could
+  not return the same address);
+- overlapping `s = s.cStr() + 2` and exact `s = s.cStr()` assignments are safe;
+- default-constructed, moved-from, and cleared-then-empty assignments remain
+  safe;
+- growth assignments still work.
 
 ---
 

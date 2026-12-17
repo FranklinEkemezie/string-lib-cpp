@@ -72,5 +72,6 @@ other search overloads, and the capacity and range-notation details are fixed.
 
 ## Follow-up
 
-The only remaining public-interface item from this group is the stream output
-operator, tracked in [issue 05](05-api-interface-and-specification-gaps.md).
+The only remaining public-interface item from this group was the stream output
+operator, which was added and resolved in
+[issue 05](05-api-interface-and-specification-gaps.md).

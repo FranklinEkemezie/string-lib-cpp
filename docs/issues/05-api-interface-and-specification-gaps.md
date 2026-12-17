@@ -2,54 +2,39 @@
 
 **Labels:** `enhancement`, `spec-gap`  
 **TRS References:** §3.1, §4.1, §4.2, §4.7, §5.2, §5.3, §6, §7.1, §9.3, §9.4, §9.5, §12  
-**Status:** Open — partially fixed
+**Status:** Resolved
 
 ---
 
 ## Summary
 
-Stream output is the only remaining finding. The header guard, ordering return
-type, const-correct subscript, documentation, non-virtual destructor,
-`<utility>` include, and direct `<limits>` include are fixed. Capacity remains
-intentionally private.
+All findings are resolved. Stream output now has a declared and defined
+`operator<<`, the header guard, ordering return type, const-correct subscript,
+documentation, non-virtual destructor, `[utility]` include, and direct
+`[limits]` include are in place. Capacity remains intentionally private.
 
 ---
 
-## Remaining Finding
+## Resolutions
 
-### 1. Missing stream output operator (`operator<<`)
+### 1. Stream output operator (`operator<<`)
 - **TRS Reference:** §4.7 ("Stream output so that a string can be written
   directly to an output stream"), §7.1
-- **Details:** Neither `src/String.cppm` nor `src/String.cpp` declares
+- `src/String.cppm` now includes `[ostream]` and declares
   `std::ostream& operator<<(std::ostream& os, const String& str)`.
+- `src/String.cpp` defines the operator so `os << str` writes the string and
+  returns `os`.
+- `tests/compile_checks/stream_output_check.cpp` now compiles, and stream
+  chaining was verified with a runtime probe.
 - **Comment:** Stream output operator is beyond the scope of what I know. Will
   implement that when I reach the chapter on I/O.
-- **Affected check:** `tests/compile_checks/stream_output_check.cpp` (expected to
-  fail until implemented).
 
----
-
-## Accepted Design Decision
-
-### `capacity()` is private and not exposed
-- **TRS Reference:** §4.2 (optional)
-- **Details:** Capacity is not part of the public interface. This is acceptable
-  per the TRS, and the current design keeps storage management internal.
-
-> **Reviewer comment (preserved):** That's okay. The user does not need to worry
-> about how the internal management occurs, so no need to expose `capacity()`,
-> at least for now.
-
----
-
-## Fixed Findings
-
-### Direct `<limits>` include
-- `src/String.cpp` now includes `<limits>` directly for `std::numeric_limits`.
+### Direct `[limits]` include
+- `src/String.cpp` includes `[limits]` directly for `std::numeric_limits`.
 
 ### `auto operator<=>` fails in client translation units
 - The declaration uses the concrete return type `std::strong_ordering`, and
-  `<compare>` is included directly.
+  `[compare]` is included directly.
 - `ordering_spaceship_check.cpp` passes.
 
 ### `operator[]` violates const-correctness
@@ -62,7 +47,7 @@ intentionally private.
 
 ### Header guard and direct includes
 - `#pragma once` prevents double-inclusion errors.
-- `<utility>` is included directly in the public interface for `std::pair`, and
+- `[utility]` is included directly in the public interface for `std::pair`, and
   the redundant implementation include was removed.
 - `double_include_check.cpp` passes.
 
@@ -80,11 +65,31 @@ intentionally private.
 
 ---
 
+## Accepted Design Decision
+
+### `capacity()` is private and not exposed
+- **TRS Reference:** §4.2 (optional)
+- **Details:** Capacity is not part of the public interface. This is acceptable
+  per the TRS, and the current design keeps storage management internal.
+
+> **Reviewer comment (preserved):** That's okay. The user does not need to worry
+> about how the internal management occurs, so no need to expose `capacity()`,
+> at least for now.
+
+---
+
 ## Affected Checks
 
 - `CoreInfoAndAccessTest`: `SubscriptOperatorReadWriteBoundsAndConstCorrectness`
 - `tests/compile_checks/run_compile_checks.sh`:
   - `double_include_check.cpp` (passes)
   - `ordering_spaceship_check.cpp` (passes)
-  - `stream_output_check.cpp` (still fails — deferred)
+  - `stream_output_check.cpp` (passes)
   - `const_subscript_mutation_check.cpp` (passes)
+
+---
+
+## Follow-up
+
+The stream operator's behaviour on strings containing interior null characters
+is tracked in [issue 10](10-embedded-null-handling.md).
