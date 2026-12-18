@@ -15,7 +15,7 @@ by running the test suite, compile-time checks, and Valgrind Memcheck.
 
 | # | GitHub | File | Category | Priority | Primary Tests Affected |
 |---|--------|------|----------|----------|------------------------|
-| 11 | [#11](https://github.com/FranklinEkemezie/string-lib-cpp/issues/11) | [11-ordering-prefix-comparison.md](11-ordering-prefix-comparison.md) | `bug`, `edge-case` | High | Not covered by the current suite; ordering probe |
+| 11 | [#11](https://github.com/FranklinEkemezie/string-lib-cpp/issues/11) | [11-ordering-prefix-comparison.md](11-ordering-prefix-comparison.md) | `bug`, `edge-case` | High | `Ordering::PrefixesOrderShorterFirst`, `Ordering::EmptyStringOrdersBeforeNonEmpty` (currently failing) |
 
 ---
 
@@ -40,7 +40,8 @@ by running the test suite, compile-time checks, and Valgrind Memcheck.
 
 1. **Ordering length regression** ([#11](11-ordering-prefix-comparison.md)) —
    compare lengths after a matching prefix so `operator<=>` agrees with
-   `operator==` and orders prefixes and empty strings correctly.
+   `operator==` and orders prefixes and empty strings correctly. The regression
+   tests in `ComparisonAndOperatorsTest` currently fail until this is fixed.
 
 ---
 

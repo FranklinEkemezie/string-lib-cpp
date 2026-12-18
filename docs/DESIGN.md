@@ -156,8 +156,9 @@ that want a "not found" result should check `isEmpty()` first.
 
 Equality compares `length()` bytes with `std::memcmp`, and stream output writes
 `length()` bytes with `ostream::write`, so interior nulls are preserved there
-too. Ordering currently compares only the shorter length and returns equal for
-prefixes and empty-versus-non-empty pairs; that regression is tracked in
+too. Ordering currently compares only the shorter length and falls through to
+`greater` when prefix bytes match across different lengths, so shorter prefixes
+and empty left-hand strings are misordered; that regression is tracked in
 [issue 11](issues/11-ordering-prefix-comparison.md).
 
 ---
@@ -229,7 +230,7 @@ public contract.
 
 The following items are known and tracked rather than silently ignored:
 
-1. `operator<=>` compares only the shorter length, so prefixes and
-   empty-versus-non-empty strings compare equal and the result disagrees with
-   `operator==`
+1. `operator<=>` compares only the shorter length and returns `greater` when
+   prefix bytes match across different lengths, so shorter prefixes and empty
+   left-hand strings are misordered
    ([issue 11](issues/11-ordering-prefix-comparison.md)).

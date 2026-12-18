@@ -221,7 +221,7 @@ These items are outside the contract above or are still being addressed:
 
 | Area | Status | Reference |
 |------|--------|-----------|
-| `operator<=>` treats different-length prefixes and empty strings as equal | Open bug | [issue 11](issues/11-ordering-prefix-comparison.md) |
+| `operator<=>` returns `greater` when prefix bytes match across different lengths, misordering shorter prefixes and empty left-hand strings | Open bug | [issue 11](issues/11-ordering-prefix-comparison.md) |
 
 ---
 

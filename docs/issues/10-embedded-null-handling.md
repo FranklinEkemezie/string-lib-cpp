@@ -101,7 +101,17 @@ An ASan/UBSan probe confirms:
 - `a.search('c')` returns index `2`;
 - streaming `a` writes `3` bytes.
 
-The unit suite passes and Valgrind Memcheck is clean.
+Regression tests for the embedded-null behavior now live in the unit suite:
+
+- `ComparisonAndOperatorsTest`: `EqualityPreservesInteriorNullCharacters`,
+  `InteriorNullCharactersParticipateInOrdering`, and
+  `StreamOutputPreservesInteriorNullCharacters`;
+- `SearchAndSubstringTest`: `CharacterSearchTreatsInteriorNullsAsContent`;
+- `AppendAndConcatTest`: `AppendPreservesInteriorNullCharacters`.
+
+These tests pass and Valgrind Memcheck is clean. The only currently failing unit
+tests are the two ordering cases tracked in
+[issue 11](11-ordering-prefix-comparison.md).
 
 ---
 

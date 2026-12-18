@@ -133,14 +133,22 @@ pushes to `main` and on pull requests. It uses Ubuntu 24.04 with `g++-15`
 
 ### Current test status
 
-- The functional unit suite passes with the default build.
+- Regression coverage now exists for every reported bug, including assignments,
+  null handling, bounds validation, search, insertion/replacement semantics,
+  embedded nulls, stream output, ordering, and compile-time interface checks.
+- All unit tests pass except the two expected ordering failures
+  `Ordering::PrefixesOrderShorterFirst` and
+  `Ordering::EmptyStringOrdersBeforeNonEmpty`, which exercise the open bug in
+  [docs/issues/11-ordering-prefix-comparison.md](docs/issues/11-ordering-prefix-comparison.md).
 - Valgrind Memcheck reports no invalid reads, invalid writes, or
   definite/indirect/possible leaks for the unit suite.
-- All compile-time interface checks pass, including stream output.
-- Interior null characters are now preserved by character search, equality, and
-  stream output.
-- `operator<=>` currently treats different-length prefixes and empty strings as
-  equal; this is tracked in
+- All compile-time interface checks pass, including stream output and the
+  private ownership-taking constructor check.
+- Interior null characters are preserved by character search, equality, append,
+  and stream output.
+- `operator<=>` currently returns `greater` when prefix bytes match across
+  different lengths, misordering shorter prefixes and empty left-hand strings;
+  this is tracked in
   [docs/issues/11-ordering-prefix-comparison.md](docs/issues/11-ordering-prefix-comparison.md).
 
 The issue index in [docs/issues/README.md](docs/issues/README.md) lists every
@@ -270,9 +278,9 @@ See [SPECIFICATION.md](docs/SPECIFICATION.md) for the complete contract and
 
 The following items are intentionally tracked rather than hidden:
 
-1. `operator<=>` compares only the shorter length, so prefixes and
-   empty-versus-non-empty strings compare equal and ordering disagrees with
-   equality
+1. `operator<=>` compares only the shorter length and returns `greater` when
+   prefix bytes match across different lengths, so shorter prefixes and empty
+   left-hand strings are misordered
    ([issue 11](docs/issues/11-ordering-prefix-comparison.md)).
 
 Features explicitly out of scope include templates in the public interface,
