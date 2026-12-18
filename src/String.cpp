@@ -553,12 +553,12 @@ std::optional<size_t> String::search(size_t start, char c) const
 {
     checkIndex(start);
 
-    const auto str { cStr() };
-    const auto result { std::strchr(cStr() + start, c) };
+    for (size_t i { start }; i < length(); i++)
+    {
+        if (getCharAt(i) == c) return i;
+    }
 
-    if (! result) return std::nullopt;
-
-    return static_cast<size_t>(result - str);
+    return std::nullopt;
 }
 
 /**
