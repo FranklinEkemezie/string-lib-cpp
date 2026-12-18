@@ -68,6 +68,75 @@ TEST_CASE(Search, SearchPartialMatchAtEndDoesNotReadOutOfBoundsOrThrow)
     });
 }
 
+TEST_CASE(Search, CharacterSearchFromStartPositionAndBounds)
+{
+    const String s { "abracadabra" };
+
+    auto first = s.search(0, 'a');
+    EXPECT_TRUE(first.has_value());
+    if (first) EXPECT_EQ(*first, size_t { 0 });
+
+    auto afterStart = s.search(1, 'a');
+    EXPECT_TRUE(afterStart.has_value());
+    if (afterStart) EXPECT_EQ(*afterStart, size_t { 3 });
+
+    auto fromMid = s.search(5, 'a');
+    EXPECT_TRUE(fromMid.has_value());
+    if (fromMid) EXPECT_EQ(*fromMid, size_t { 5 });
+
+    auto fromNearEnd = s.search(9, 'a');
+    EXPECT_TRUE(fromNearEnd.has_value());
+    if (fromNearEnd) EXPECT_EQ(*fromNearEnd, size_t { 10 });
+
+    auto last = s.search(10, 'a');
+    EXPECT_TRUE(last.has_value());
+    if (last) EXPECT_EQ(*last, size_t { 10 });
+
+    auto missing = s.search(1, 'z');
+    EXPECT_FALSE(missing.has_value());
+
+    EXPECT_THROW(s.search(s.length(), 'a'), std::out_of_range);
+    EXPECT_THROW(s.search(std::numeric_limits<size_t>::max(), 'a'), std::out_of_range);
+}
+
+TEST_CASE(Search, CharacterSearchTreatsInteriorNullsAsContent)
+{
+    String s { "abc" };
+    s.setCharAt(1, '\0');
+
+    auto afterNull = s.search('c');
+    EXPECT_TRUE(afterNull.has_value());
+    if (afterNull) EXPECT_EQ(*afterNull, size_t { 2 });
+
+    auto nullChar = s.search('\0');
+    EXPECT_TRUE(nullChar.has_value());
+    if (nullChar) EXPECT_EQ(*nullChar, size_t { 1 });
+
+    auto afterNullFromOne = s.search(1, 'c');
+    EXPECT_TRUE(afterNullFromOne.has_value());
+    if (afterNullFromOne) EXPECT_EQ(*afterNullFromOne, size_t { 2 });
+
+    auto nullAfterNull = s.search(2, '\0');
+    EXPECT_FALSE(nullAfterNull.has_value());
+
+    auto cFromTwo = s.search(2, 'c');
+    EXPECT_TRUE(cFromTwo.has_value());
+    if (cFromTwo) EXPECT_EQ(*cFromTwo, size_t { 2 });
+}
+
+TEST_CASE(Search, EmptyStringSearchOverloadsThrowOutOfRange)
+{
+    const String empty;
+
+    EXPECT_THROW(empty.search('a'), std::out_of_range);
+    EXPECT_THROW(empty.search(0, 'a'), std::out_of_range);
+    EXPECT_THROW(empty.search("a"), std::out_of_range);
+    EXPECT_THROW(empty.search(String { "a" }), std::out_of_range);
+    EXPECT_THROW(empty.search(std::pair<size_t, size_t> { 0, 0 }, "a"), std::out_of_range);
+    EXPECT_THROW(empty.search(0, 1, "a"), std::out_of_range);
+    EXPECT_THROW(empty.search(0, "a"), std::out_of_range);
+}
+
 TEST_CASE(Search, SearchEmptyStringAndEmptyTargetAndEndPosition)
 {
     // TRS 4.6: Defined behaviour for empty search targets, empty strings,
@@ -123,19 +192,21 @@ TEST_CASE(Search, SearchWithinRangeRespectsUpperBound)
 
     // Inverted range must throw invalid_argument
     EXPECT_THROW(s.search(std::pair<size_t, size_t> { 6, 3 }, "a"), std::out_of_range);
+
+    // Range end beyond the string length must be rejected
+    EXPECT_THROW(s.search(std::pair<size_t, size_t> { 0, 12 }, "a"), std::out_of_range);
 }
 
 ISOLATED_TEST_CASE(Search, NullCStringSearchDoesNotCrashWithUB)
 {
     const String s { "hello" };
-    try
-    {
-        auto res = s.search(static_cast<const char*>(nullptr));
-        EXPECT_FALSE(res.has_value());
-    }
-    catch (const std::exception&)
-    {
-    }
+    EXPECT_THROW(s.search(static_cast<const char*>(nullptr)), std::invalid_argument);
+    EXPECT_THROW(
+        s.search(std::pair<size_t, size_t> { 0, 5 }, static_cast<const char*>(nullptr)),
+        std::invalid_argument
+    );
+    EXPECT_THROW(s.search(0, 5, static_cast<const char*>(nullptr)), std::invalid_argument);
+    EXPECT_THROW(s.search(0, static_cast<const char*>(nullptr)), std::invalid_argument);
 }
 
 TEST_CASE(SubString, ExtractSubstringsValidBoundariesAndClamping)

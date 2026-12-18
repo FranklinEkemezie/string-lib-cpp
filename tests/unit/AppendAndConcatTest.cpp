@@ -56,14 +56,23 @@ TEST_CASE(Append, SelfAppendDoesNotUseAfterFree)
 ISOLATED_TEST_CASE(Append, NullCStringAppendDoesNotCrashWithUB)
 {
     String s { "base" };
-    try
-    {
-        s.append(static_cast<const char*>(nullptr));
-        EXPECT_STREQ(s.cStr(), "base");
-    }
-    catch (const std::exception&)
-    {
-    }
+    EXPECT_THROW(s.append(static_cast<const char*>(nullptr)), std::invalid_argument);
+    EXPECT_STREQ(s.cStr(), "base");
+}
+
+TEST_CASE(Append, AppendPreservesInteriorNullCharacters)
+{
+    String source { "abc" };
+    source.setCharAt(1, '\0');
+
+    String target { "x" };
+    target.append(source);
+
+    EXPECT_EQ(target.length(), size_t { 4 });
+    EXPECT_EQ(target.getCharAt(0), 'x');
+    EXPECT_EQ(target.getCharAt(1), 'a');
+    EXPECT_EQ(target.getCharAt(2), '\0');
+    EXPECT_EQ(target.getCharAt(3), 'c');
 }
 
 TEST_CASE(Append, RepeatedGrowthAcrossPowerOfTwoBoundaries)

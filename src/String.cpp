@@ -1075,10 +1075,9 @@ std::strong_ordering operator<=>(const String& lhs, const String& rhs)
     const auto rhs_length { rhs.length() };
 
     const auto min_length { lhs_length < rhs_length ? lhs_length : rhs_length };
-
     auto cmp { std::memcmp(lhs.cStr(), rhs.cStr(), min_length) };
 
-    if (cmp == 0) return std::strong_ordering::equal;
+    if (lhs_length == rhs_length && cmp == 0) return std::strong_ordering::equal;
 
     return cmp < 0
         ? std::strong_ordering::less

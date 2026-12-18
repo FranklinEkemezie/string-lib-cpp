@@ -3,6 +3,7 @@
 
 #include <limits>
 #include <stdexcept>
+#include <string>
 
 TEST_CASE(Insert, InsertAtBeginningMiddleAndEnd)
 {
@@ -46,6 +47,42 @@ ISOLATED_TEST_CASE(Insert, InsertOutOfBoundsThrowsWithoutMemoryCorruption)
     String s { "abc" };
     EXPECT_THROW(s.insert(5, "xy"), std::out_of_range);
     EXPECT_STREQ(s.cStr(), "abc");
+}
+
+TEST_CASE(Insert, InsertAtEndAndIntoEmptyStringAreRejected)
+{
+    String s { "abc" };
+    EXPECT_THROW(s.insert(s.length(), String { "!" }), std::out_of_range);
+    EXPECT_THROW(s.insert(s.length(), String { "" }), std::out_of_range);
+    EXPECT_STREQ(s.cStr(), "abc");
+
+    String empty;
+    EXPECT_THROW(empty.insert(0, String { "abc" }), std::out_of_range);
+    EXPECT_THROW(empty.insert(0, String { "" }), std::out_of_range);
+    EXPECT_TRUE(empty.isEmpty());
+}
+
+TEST_CASE(Insert, InsertOrAppendAtAndPastEndAppends)
+{
+    String s { "abc" };
+    s.insertOrAppend(s.length(), String { "!" });
+    EXPECT_STREQ(s.cStr(), "abc!");
+
+    s.insertOrAppend(100, String { "?" });
+    EXPECT_STREQ(s.cStr(), "abc!?");
+
+    s.insertOrAppend(1, String { "X" });
+    EXPECT_STREQ(s.cStr(), "aXbc!?");
+
+    String empty;
+    empty.insertOrAppend(0, String { "abc" });
+    EXPECT_STREQ(empty.cStr(), "abc");
+    empty.insertOrAppend(10, String { "!" });
+    EXPECT_STREQ(empty.cStr(), "abc!");
+
+    String self { "xy" };
+    self.insertOrAppend(self.length(), self);
+    EXPECT_STREQ(self.cStr(), "xyxy");
 }
 
 TEST_CASE(Insert, SelfInsertDoesNotUseAfterFree)
@@ -103,6 +140,30 @@ TEST_CASE(Remove, RemoveEdgeCasesZeroLengthOverflowAndInvalidRanges)
     EXPECT_THROW(s3.remove(10, 2), std::out_of_range);
 }
 
+TEST_CASE(Remove, InvalidRangeDiagnosticsUseHalfOpenNotation)
+{
+    String s { "abcdef" };
+    bool caught = false;
+    try
+    {
+        s.remove({ 4, 1 });
+    }
+    catch (const std::out_of_range& e)
+    {
+        caught = true;
+        const std::string message { e.what() };
+        EXPECT_NE(message.find("[start, end)"), std::string::npos);
+        EXPECT_EQ(message.find("(start, end]"), std::string::npos);
+        EXPECT_NE(message.find("less than or equal to"), std::string::npos);
+    }
+    EXPECT_TRUE(caught);
+
+    EXPECT_THROW(s.remove({ 0, 7 }), std::out_of_range);
+    EXPECT_THROW(s.remove({ 6, 6 }), std::out_of_range);
+    EXPECT_NO_THROW(s.remove({ 2, 2 }));
+    EXPECT_STREQ(s.cStr(), "abcdef");
+}
+
 TEST_CASE(Replace, ReplaceRangeWithSameShorterLongerAndEmptyStrings)
 {
     String s1 { "Foreverdog" };
@@ -134,6 +195,27 @@ TEST_CASE(Replace, ReplaceInvalidRangesAndEmptyReplacementFromStart)
     EXPECT_THROW(s.replace({ 4, 1 }, String { "x" }), std::out_of_range);
     EXPECT_THROW(s.replace(10, 1, String { "x" }), std::out_of_range);
     EXPECT_NO_THROW(s.replace(2, String { "" }));
+}
+
+TEST_CASE(Replace, StartOverloadRemovesReplacementLengthCharacters)
+{
+    String s { "abcdef" };
+    s.replace(1, String { "XY" });
+    EXPECT_STREQ(s.cStr(), "aXYdef");
+    EXPECT_EQ(s.length(), size_t { 6 });
+
+    String truncated { "abc" };
+    truncated.replace(1, String { "WXYZ" });
+    EXPECT_STREQ(truncated.cStr(), "aWXYZ");
+    EXPECT_EQ(truncated.length(), size_t { 5 });
+}
+
+TEST_CASE(Replace, RangeEndingAtEndAppendsReplacement)
+{
+    String s { "abc" };
+    s.replace({ 2, 3 }, String { "XYZ" });
+    EXPECT_STREQ(s.cStr(), "abXYZ");
+    EXPECT_EQ(s.length(), size_t { 5 });
 }
 
 int main()

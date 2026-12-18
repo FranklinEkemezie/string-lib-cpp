@@ -111,6 +111,11 @@ TEST_CASE(Modification, ReplaceEntireContent)
     EXPECT_STREQ(s.cStr(), "");
 }
 
+TEST_CASE(CoreInfo, StringDestructorIsNonVirtualValueType)
+{
+    EXPECT_FALSE(std::has_virtual_destructor_v<String>);
+}
+
 int main()
 {
     return test_harness::runAllTests("Core Info & Character Access Tests");

@@ -21,7 +21,7 @@ run_expect_reject() {
     name="$1"
     file="$2"
     if $CXX $CXXFLAGS "$file" 2>/dev/null; then
-        echo "  [FAIL] $name (compiled when it should have been rejected by const-correctness!)"
+        echo "  [FAIL] $name (compiled when it should have been rejected by the interface!)"
         failed=1
     else
         echo "  [PASS] $name (properly rejected at compile time)"
@@ -32,5 +32,6 @@ run_expect_compile "Header double-include guard (String.cppm)" "tests/compile_ch
 run_expect_compile "Ordering comparison operator<=> / < (TRS 4.7)" "tests/compile_checks/ordering_spaceship_check.cpp"
 run_expect_compile "Stream output operator<< (TRS 4.7)" "tests/compile_checks/stream_output_check.cpp"
 run_expect_reject  "Const String operator[] prevents mutation (TRS 6)" "tests/compile_checks/const_subscript_mutation_check.cpp"
+run_expect_reject  "Ownership-taking String(char*) constructor is private (TRS 4.1)" "tests/compile_checks/ownership_constructor_private_check.cpp"
 
 exit $failed

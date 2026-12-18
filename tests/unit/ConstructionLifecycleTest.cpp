@@ -45,19 +45,12 @@ TEST_CASE(Construction, CStringConstructionPowerOfTwoBoundaryLengths)
 
 ISOLATED_TEST_CASE(Construction, NullCStringPolicyDoesNotCrashWithUB)
 {
-    // TRS 4.1: Construction from a null pointer must have a clearly documented policy
-    // and must not result in undefined behaviour through accidental dereferencing.
-    try
-    {
+    // TRS 4.1: Construction from a null pointer must throw std::invalid_argument
+    // rather than dereferencing the pointer.
+    EXPECT_THROW({
         String s { static_cast<const char*>(nullptr) };
-        EXPECT_EQ(s.length(), size_t { 0 });
-        EXPECT_TRUE(s.isEmpty());
-        EXPECT_STREQ(s.cStr(), "");
-    }
-    catch (const std::exception&)
-    {
-        // Throwing a well-defined exception is also a valid documented policy.
-    }
+        (void)s;
+    }, std::invalid_argument);
 }
 
 TEST_CASE(Lifecycle, CopyConstructionProvidesIndependentOwnership)
@@ -112,15 +105,88 @@ TEST_CASE(Lifecycle, CopyAssignmentOverExistingAndSelfAssignment)
 ISOLATED_TEST_CASE(Lifecycle, NullCStringAssignmentDoesNotCrashWithUB)
 {
     String s { "initial" };
-    try
-    {
-        s = static_cast<const char*>(nullptr);
-        EXPECT_TRUE(s.isEmpty());
-        EXPECT_STREQ(s.cStr(), "");
-    }
-    catch (const std::exception&)
-    {
-    }
+    EXPECT_THROW(s = static_cast<const char*>(nullptr), std::invalid_argument);
+    EXPECT_STREQ(s.cStr(), "initial");
+}
+
+TEST_CASE(Lifecycle, EmptyCStringAssignmentToDefaultMovedFromAndClearedStrings)
+{
+    String defaultString;
+    defaultString = "";
+    EXPECT_EQ(defaultString.length(), size_t { 0 });
+    EXPECT_TRUE(defaultString.isEmpty());
+    EXPECT_STREQ(defaultString.cStr(), "");
+    defaultString = "reusable";
+    EXPECT_STREQ(defaultString.cStr(), "reusable");
+
+    String movedFrom { "owned" };
+    String movedInto { std::move(movedFrom) };
+    movedFrom = "";
+    EXPECT_TRUE(movedFrom.isEmpty());
+    EXPECT_STREQ(movedFrom.cStr(), "");
+    movedFrom = "restored";
+    EXPECT_STREQ(movedFrom.cStr(), "restored");
+    EXPECT_STREQ(movedInto.cStr(), "owned");
+
+    String cleared { "temporary" };
+    cleared.clear();
+    cleared = "";
+    EXPECT_TRUE(cleared.isEmpty());
+    EXPECT_STREQ(cleared.cStr(), "");
+}
+
+TEST_CASE(Lifecycle, CStringAssignmentReusesOwnedBufferWhenCapacitySuffices)
+{
+    String s { "abcdefgh" };
+    const char* initialBuffer = s.cStr();
+
+    s = "short";
+    EXPECT_STREQ(s.cStr(), "short");
+    EXPECT_EQ(s.cStr(), initialBuffer);
+
+    // A value of length capacity - 1 must still leave room for the terminator.
+    String exact { "abc" };
+    const char* exactBuffer = exact.cStr();
+    exact = "xyz";
+    EXPECT_STREQ(exact.cStr(), "xyz");
+    EXPECT_EQ(exact.cStr(), exactBuffer);
+    EXPECT_EQ(exact.cStr()[3], '\0');
+
+    // Growth assignment still updates content and terminator.
+    exact = "wxyz";
+    EXPECT_STREQ(exact.cStr(), "wxyz");
+    EXPECT_EQ(exact.length(), size_t { 4 });
+    EXPECT_EQ(exact.cStr()[4], '\0');
+
+    const char* grownBuffer = exact.cStr();
+    exact = "ab";
+    EXPECT_STREQ(exact.cStr(), "ab");
+    EXPECT_EQ(exact.cStr(), grownBuffer);
+}
+
+ISOLATED_TEST_CASE(Lifecycle, OverlappingCStringAssignmentUsesMemmove)
+{
+    String suffix { "hello" };
+    suffix = suffix.cStr() + 2;
+    EXPECT_STREQ(suffix.cStr(), "llo");
+    EXPECT_EQ(suffix.length(), size_t { 3 });
+
+    String exact { "hello" };
+    exact = exact.cStr();
+    EXPECT_STREQ(exact.cStr(), "hello");
+    EXPECT_EQ(exact.length(), size_t { 5 });
+}
+
+TEST_CASE(Lifecycle, SubStringResultRecordsOwnedCapacityForReuse)
+{
+    const String base { "0123456789" };
+    String slice = base.subString(2, 5);
+    EXPECT_STREQ(slice.cStr(), "23456");
+
+    const char* sliceBuffer = slice.cStr();
+    slice = "abcde";
+    EXPECT_STREQ(slice.cStr(), "abcde");
+    EXPECT_EQ(slice.cStr(), sliceBuffer);
 }
 
 TEST_CASE(Lifecycle, MoveConstructionTransfersOwnershipAndLeavesSourceValid)
