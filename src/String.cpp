@@ -1108,5 +1108,5 @@ String operator+(const String& lhs, const String& rhs)
  */
 std::ostream& operator<<(std::ostream& os, const String& str)
 {
-    return os << str.cStr();
+    return os.write(str.cStr(), static_cast<std::streamsize>(str.length()));
 }
