@@ -15,7 +15,7 @@ by running the test suite, compile-time checks, and Valgrind Memcheck.
 
 | # | GitHub | File | Category | Priority | Primary Tests Affected |
 |---|--------|------|----------|----------|------------------------|
-| 10 | [#10](https://github.com/FranklinEkemezie/string-lib-cpp/issues/10) | [10-embedded-null-handling.md](10-embedded-null-handling.md) | `bug`, `edge-case`, `spec-gap` | Medium | Not covered by the current suite; embedded-null probe |
+| 11 | [#11](https://github.com/FranklinEkemezie/string-lib-cpp/issues/11) | [11-ordering-prefix-comparison.md](11-ordering-prefix-comparison.md) | `bug`, `edge-case` | High | Not covered by the current suite; ordering probe |
 
 ---
 
@@ -32,14 +32,15 @@ by running the test suite, compile-time checks, and Valgrind Memcheck.
 | 7 | [#7](https://github.com/FranklinEkemezie/string-lib-cpp/issues/7) | [07-review-follow-up-ownership-and-semantics.md](07-review-follow-up-ownership-and-semantics.md) | Ownership constructor made private; `replace` and `insertOrAppend` documented; search validated; range notation and capacity propagation fixed. |
 | 8 | [#8](https://github.com/FranklinEkemezie/string-lib-cpp/issues/8) | [08-assignment-alias-and-empty-regressions.md](08-assignment-alias-and-empty-regressions.md) | Null-buffer assignment and overlapping-source copies fixed; ASan/UBSan and Valgrind are clean. |
 | 9 | [#9](https://github.com/FranklinEkemezie/string-lib-cpp/issues/9) | [09-assignment-guard-unreachable.md](09-assignment-guard-unreachable.md) | Assignment guard now tests `data_`; the reuse branch executes and overlapping copies remain safe. |
+| 10 | [#10](https://github.com/FranklinEkemezie/string-lib-cpp/issues/10) | [10-embedded-null-handling.md](10-embedded-null-handling.md) | Character search, byte comparisons, and stream output now treat interior nulls as ordinary content. |
 
 ---
 
 ## Recommended Fix Order
 
-1. **Embedded null handling** ([#10](10-embedded-null-handling.md)) — choose
-   whether interior nulls are supported or forbidden, then make stream output,
-   comparisons, and character search consistent with the contract.
+1. **Ordering length regression** ([#11](11-ordering-prefix-comparison.md)) —
+   compare lengths after a matching prefix so `operator<=>` agrees with
+   `operator==` and orders prefixes and empty strings correctly.
 
 ---
 
