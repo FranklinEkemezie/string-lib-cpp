@@ -142,23 +142,23 @@ requested position is at or beyond `length()`.
 
 ## 5. Searching
 
-Character search uses `std::strchr`, which returns a pointer that can be
-converted to an index. `search(char)` delegates to `search(0, c)`, and
-`search(start, char)` validates the start index like the other start-based
-overloads. Substring search walks the requested half-open range and stops before
-`end`, so a partial match near the end of the string cannot read past the valid
-range. A miss returns `std::nullopt` rather than an engaged optional containing
-zero.
+Character search scans indices from `start` to `length()` and compares them
+directly, so an interior `'\0'` is treated as ordinary content. `search(char)`
+delegates to `search(0, c)`, and `search(start, char)` validates the start index
+like the other start-based overloads. Substring search walks the requested
+half-open range and stops before `end`, so a partial match near the end of the
+string cannot read past the valid range. A miss returns `std::nullopt` rather
+than an engaged optional containing zero.
 
 All search overloads treat an empty haystack or a start index at or beyond
 `length()` as an out-of-range operation and throw `std::out_of_range`. Callers
 that want a "not found" result should check `isEmpty()` first.
 
-Because `search(size_t, char)` uses `std::strchr`, an interior `'\0'` stops the
-scan. Comparisons (`std::strcmp`) and stream output (`operator<<` through
-`cStr()`) have the same C-string limitation even though mutation and indexing
-allow interior nulls. That inconsistency is tracked in
-[issue 10](issues/10-embedded-null-handling.md).
+Equality compares `length()` bytes with `std::memcmp`, and stream output writes
+`length()` bytes with `ostream::write`, so interior nulls are preserved there
+too. Ordering currently compares only the shorter length and returns equal for
+prefixes and empty-versus-non-empty pairs; that regression is tracked in
+[issue 11](issues/11-ordering-prefix-comparison.md).
 
 ---
 
@@ -229,7 +229,7 @@ public contract.
 
 The following items are known and tracked rather than silently ignored:
 
-1. Interior null characters can be stored through mutators, but comparisons,
-   `search(size_t, char)`, and stream output use C-string helpers that stop at
-   the first null byte
-   ([issue 10](issues/10-embedded-null-handling.md)).
+1. `operator<=>` compares only the shorter length, so prefixes and
+   empty-versus-non-empty strings compare equal and the result disagrees with
+   `operator==`
+   ([issue 11](issues/11-ordering-prefix-comparison.md)).

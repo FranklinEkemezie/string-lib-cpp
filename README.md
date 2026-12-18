@@ -137,10 +137,11 @@ pushes to `main` and on pull requests. It uses Ubuntu 24.04 with `g++-15`
 - Valgrind Memcheck reports no invalid reads, invalid writes, or
   definite/indirect/possible leaks for the unit suite.
 - All compile-time interface checks pass, including stream output.
-- Interior null characters are accepted by mutators, but comparisons, character
-  search, and stream output use C-string helpers that stop at the first null;
-  this is tracked in
-  [docs/issues/10-embedded-null-handling.md](docs/issues/10-embedded-null-handling.md).
+- Interior null characters are now preserved by character search, equality, and
+  stream output.
+- `operator<=>` currently treats different-length prefixes and empty strings as
+  equal; this is tracked in
+  [docs/issues/11-ordering-prefix-comparison.md](docs/issues/11-ordering-prefix-comparison.md).
 
 The issue index in [docs/issues/README.md](docs/issues/README.md) lists every
 known defect, its affected tests, and its recommended fix order.
@@ -269,10 +270,10 @@ See [SPECIFICATION.md](docs/SPECIFICATION.md) for the complete contract and
 
 The following items are intentionally tracked rather than hidden:
 
-1. Interior null characters can be stored through mutators, but comparisons,
-   character search, and stream output use C-string helpers that stop at the
-   first null byte
-   ([issue 10](docs/issues/10-embedded-null-handling.md)).
+1. `operator<=>` compares only the shorter length, so prefixes and
+   empty-versus-non-empty strings compare equal and ordering disagrees with
+   equality
+   ([issue 11](docs/issues/11-ordering-prefix-comparison.md)).
 
 Features explicitly out of scope include templates in the public interface,
 Unicode grapheme handling, regular expressions, custom allocators, thread-safe

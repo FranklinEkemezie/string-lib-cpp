@@ -131,6 +131,8 @@ pointer.
 
 - `search(char)` searches from index zero and returns the first matching index
   or `std::nullopt`.
+- Character search scans indices in `[start, length())` and treats an interior
+  null character as ordinary content.
 - `search(start, char)` searches from `start` and returns the first matching
   index at or after it, or `std::nullopt`.
 - Character and substring searches validate their start index. A search on an
@@ -203,8 +205,13 @@ The following decisions refine the original TRS and are reflected in the tests:
    documented, intentional semantics of the overload.
 9. The ownership-taking constructor `String(char *)` is private and reserved for
    internal buffer transfer.
-10. Stream output (`operator<<`) writes the string through `cStr()` and returns
-    the stream, so output expressions can be chained.
+10. Stream output (`operator<<`) writes `length()` bytes with `ostream::write`
+    and returns the stream, so interior null characters are preserved and
+    output expressions can be chained.
+11. Character search scans the valid index range and equality compares stored
+    bytes, so interior null characters are ordinary content. Ordering still
+    mishandles different lengths; see
+    [issue 11](issues/11-ordering-prefix-comparison.md).
 
 ---
 
@@ -214,7 +221,7 @@ These items are outside the contract above or are still being addressed:
 
 | Area | Status | Reference |
 |------|--------|-----------|
-| Interior null characters truncate C-string-based operations | Open bug | [issue 10](issues/10-embedded-null-handling.md) |
+| `operator<=>` treats different-length prefixes and empty strings as equal | Open bug | [issue 11](issues/11-ordering-prefix-comparison.md) |
 
 ---
 
