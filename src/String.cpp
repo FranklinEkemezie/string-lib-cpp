@@ -1052,9 +1052,14 @@ void swap(String& first, String& second) noexcept
  */
 bool operator==(const String& lhs, const String& rhs)
 {
-    if (lhs.length() != rhs.length()) return false;
+    const auto lhs_length { lhs.length() };
+    const auto rhs_length { rhs.length() };
 
-    return std::strcmp(lhs.cStr(), rhs.cStr()) == 0;
+    if (lhs_length != rhs_length) return false;
+
+    const auto min_length { lhs_length < rhs_length ? lhs_length : rhs_length };
+    
+    return std::memcmp(lhs.cStr(), rhs.cStr(), min_length) == 0;
 }
 
 /**
@@ -1066,7 +1071,12 @@ bool operator==(const String& lhs, const String& rhs)
  */
 std::strong_ordering operator<=>(const String& lhs, const String& rhs)
 {
-    auto cmp { std::strcmp(lhs.cStr(), rhs.cStr()) };
+    const auto lhs_length { lhs.length() };
+    const auto rhs_length { rhs.length() };
+
+    const auto min_length { lhs_length < rhs_length ? lhs_length : rhs_length };
+
+    auto cmp { std::memcmp(lhs.cStr(), rhs.cStr(), min_length) };
 
     if (cmp == 0) return std::strong_ordering::equal;
 
